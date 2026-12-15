@@ -96,13 +96,31 @@ function formatTtnDisplayHtml(ttn) {
 export function printNpBarcodes58x40(ordersList = []) {
   const items = (Array.isArray(ordersList) ? ordersList : [])
     .map((order) => {
-      const details = order?.shipping_details || {};
+      let details = order?.shipping_details || {};
+      if (typeof details === 'string') {
+        try { details = JSON.parse(details); } catch (_) { details = {}; }
+      }
       const ttn = String(details.ttn || order?.ttn || '').replace(/\s+/g, '').trim();
       if (!ttn) return null;
       const fromDetails = `${details.lastName || details.last_name || ''} ${details.firstName || details.first_name || ''}`.trim();
       const fromCustomer = `${order?.customers?.last_name || ''} ${order?.customers?.first_name || ''}`.trim();
       const clientName = fromDetails || fromCustomer || order?.client_name || '';
-      return { ttn, clientName };
+
+      let rawOrderItems = details.items || order?.items || [];
+      if (typeof rawOrderItems === 'string') {
+        try { rawOrderItems = JSON.parse(rawOrderItems); } catch (_) { rawOrderItems = []; }
+      }
+      const productsText = (Array.isArray(rawOrderItems) ? rawOrderItems : [])
+        .map((it) => {
+          const name = String(it?.name || it?.title || '').trim();
+          if (!name) return '';
+          const qty = parseInt(it?.quantity || it?.count || 1, 10) || 1;
+          return qty > 1 ? `${name} ×${qty}` : name;
+        })
+        .filter(Boolean)
+        .join(', ');
+
+      return { ttn, clientName, productsText };
     })
     .filter(Boolean);
 
@@ -115,6 +133,7 @@ export function printNpBarcodes58x40(ordersList = []) {
       return `
         <div class="label">
           ${item.clientName ? `<div class="recipient">${escapeHtml(item.clientName)}</div>` : ''}
+          ${item.productsText ? `<div class="products">${escapeHtml(item.productsText)}</div>` : ''}
           <div class="barcode-wrap">${svg}</div>
           <div class="ttn-num">${ttnHtml}</div>
         </div>
@@ -148,11 +167,12 @@ export function printNpBarcodes58x40(ordersList = []) {
     .label {
       width: 58mm;
       height: 40mm;
-      padding: 2mm 1.8mm 1.8mm 1.8mm;
+      padding: 1.5mm 1.8mm 1.5mm 1.8mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       align-items: center;
+      gap: 0.8mm;
       overflow: hidden;
       page-break-after: always;
       break-after: page;
@@ -164,17 +184,33 @@ export function printNpBarcodes58x40(ordersList = []) {
     .recipient {
       width: 100%;
       text-align: center;
-      font-size: 9pt;
+      font-size: 8.5pt;
       font-weight: 700;
       line-height: 1.1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       color: #000;
+      flex-shrink: 0;
+    }
+    .products {
+      width: 100%;
+      text-align: center;
+      font-size: 7.5pt;
+      font-weight: 600;
+      line-height: 1.12;
+      color: #000;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+      flex-shrink: 0;
     }
     .barcode-wrap {
       width: 100%;
-      height: 23mm;
+      flex: 1;
+      min-height: 15mm;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -183,14 +219,15 @@ export function printNpBarcodes58x40(ordersList = []) {
       width: 100%;
       text-align: center;
       font-family: 'Courier New', Courier, monospace;
-      font-size: 11.5pt;
+      font-size: 11pt;
       font-weight: 700;
       letter-spacing: 0.2px;
       line-height: 1;
       color: #000;
+      flex-shrink: 0;
     }
     .ttn-tail {
-      font-size: 13pt;
+      font-size: 12.5pt;
       font-weight: 900;
     }
   </style>
