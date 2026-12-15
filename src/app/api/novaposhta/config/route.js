@@ -10,6 +10,7 @@ import {
   fetchNpBoxes,
   formatNpPhone
 } from '@/lib/novaposhtaServer';
+import { FALLBACK_NP_BOXES } from '@/lib/npBoxes';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,7 +91,9 @@ export async function POST(req) {
     }
 
     if (action === 'getPacks') {
-      if (!activeKey) return NextResponse.json({ error: 'Спочатку введіть API-ключ НП' }, { status: 400 });
+      if (!activeKey) {
+        return NextResponse.json({ ok: true, data: FALLBACK_NP_BOXES, fallback: true });
+      }
       const boxes = await fetchNpBoxes(activeKey);
       return NextResponse.json({ ok: true, data: boxes });
     }

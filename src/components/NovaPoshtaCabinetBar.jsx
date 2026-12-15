@@ -7,6 +7,7 @@ import {
   Loader2, CheckCircle2, LogOut, RefreshCw, ChevronDown, KeyRound
 } from 'lucide-react';
 import { printNpBarcodes58x40 } from '@/lib/npBarcodePrint';
+import { FALLBACK_NP_BOXES } from '@/lib/npBoxes';
 
 export default function NovaPoshtaCabinetBar({
   filteredOrders = [],
@@ -39,8 +40,9 @@ export default function NovaPoshtaCabinetBar({
     defaultPayerType: 'Recipient'
   });
 
-  const [npBoxes, setNpBoxes] = useState([]);
+  const [npBoxes, setNpBoxes] = useState(FALLBACK_NP_BOXES);
   const [loadingBoxes, setLoadingBoxes] = useState(false);
+  const didLoadLiveBoxesRef = useRef(false);
 
   const [showSettings, setShowSettings] = useState(false);
   const [showRegistries, setShowRegistries] = useState(false);
@@ -100,28 +102,40 @@ export default function NovaPoshtaCabinetBar({
     loadConfig();
   }, [loadConfig]);
 
+  const loadNpBoxes = useCallback(async (force = false) => {
+    if (!connected) return;
+    if (!force && didLoadLiveBoxesRef.current) return;
+    didLoadLiveBoxesRef.current = true;
+    setLoadingBoxes(true);
+    try {
+      const res = await fetch('/api/novaposhta/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'getPacks' })
+      });
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.data) && data.data.length > 0) {
+        setNpBoxes(data.data);
+        if (force) {
+          showToast?.(`Список коробок НП оновлено (${data.data.length} шт.)`, 'success');
+        }
+      } else if (force) {
+        showToast?.(data.error || 'Не вдалося оновити список коробок з НП', 'error');
+      }
+    } catch (_) {
+      if (force) {
+        showToast?.('Помилка з’єднання при завантаженні коробок НП', 'error');
+      }
+    } finally {
+      setLoadingBoxes(false);
+    }
+  }, [connected, showToast]);
+
   // Load official Nova Poshta boxes list when settings open
   useEffect(() => {
-    if (!showSettings || !connected || npBoxes.length > 0) return;
-    let active = true;
-    setLoadingBoxes(true);
-    fetch('/api/novaposhta/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'getPacks' })
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (active && data.ok && Array.isArray(data.data)) {
-          setNpBoxes(data.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingBoxes(false);
-      });
-    return () => { active = false; };
-  }, [showSettings, connected, npBoxes.length]);
+    if (!showSettings || !connected) return;
+    loadNpBoxes(false);
+  }, [showSettings, connected, loadNpBoxes]);
 
   // City search for sender
   useEffect(() => {
@@ -865,13 +879,31 @@ export default function NovaPoshtaCabinetBar({
 
                   {/* Official Nova Poshta Box Picker */}
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 }}>
                       <label style={{ fontSize: 11, color: 'var(--color-muted)' }}>
                         Коробка Нової Пошти (розміри та вага підтягуються автоматично з НП)
                       </label>
-                      {loadingBoxes && (
-                        <span style={{ fontSize: 10.5, color: 'var(--color-accent)' }}>Завантаження коробок НП…</span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => loadNpBoxes(true)}
+                        disabled={loadingBoxes}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: 'var(--color-accent)',
+                          fontSize: 10.5,
+                          fontWeight: 500,
+                          cursor: loadingBoxes ? 'default' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          flexShrink: 0
+                        }}
+                      >
+                        <RefreshCw size={10} className={loadingBoxes ? 'animate-spin' : ''} />
+                        <span>{loadingBoxes ? 'Оновлення з НП…' : 'Оновити з НП'}</span>
+                      </button>
                     </div>
                     <select
                       value={config.defaultBoxRef || ''}
@@ -900,9 +932,7 @@ export default function NovaPoshtaCabinetBar({
                       style={{ width: '100%', height: 36, fontSize: 12.5 }}
                     >
                       <option value="">
-                        {config.defaultBoxName
-                          ? `${config.defaultBoxName} — ${config.defaultLength}×${config.defaultWidth}×${config.defaultHeight} см (${config.defaultWeight} кг)`
-                          : 'Власні габарити (обрати коробку НП зі списку...)'}
+                        {`Власні габарити — ${config.defaultLength}×${config.defaultWidth}×${config.defaultHeight} см (${config.defaultWeight} кг)`}
                       </option>
                       {npBoxes.map((box) => (
                         <option key={box.ref} value={box.ref}>
@@ -923,7 +953,7 @@ export default function NovaPoshtaCabinetBar({
                         step="0.1"
                         min="0.1"
                         value={config.defaultWeight}
-                        onChange={(e) => setConfig((prev) => ({ ...prev, defaultWeight: e.target.value }))}
+                        onChange={(e) => setConfig((prev) => ({ ...prev, defaultWeight: e.target.value, defaultBoxRef: '', defaultBoxName: '' }))}
                         className="dusk-input dusk-num"
                         style={{ height: 36, fontSize: 12.5 }}
                       />
@@ -966,7 +996,7 @@ export default function NovaPoshtaCabinetBar({
                           type="number"
                           min="1"
                           value={config.defaultLength}
-                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultLength: e.target.value }))}
+                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultLength: e.target.value, defaultBoxRef: '', defaultBoxName: '' }))}
                           className="dusk-input dusk-num"
                           style={{ height: 36, fontSize: 12, padding: '0 6px', textAlign: 'center' }}
                           title="Довжина (см)"
@@ -975,7 +1005,7 @@ export default function NovaPoshtaCabinetBar({
                           type="number"
                           min="1"
                           value={config.defaultWidth}
-                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultWidth: e.target.value }))}
+                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultWidth: e.target.value, defaultBoxRef: '', defaultBoxName: '' }))}
                           className="dusk-input dusk-num"
                           style={{ height: 36, fontSize: 12, padding: '0 6px', textAlign: 'center' }}
                           title="Ширина (см)"
@@ -984,7 +1014,7 @@ export default function NovaPoshtaCabinetBar({
                           type="number"
                           min="1"
                           value={config.defaultHeight}
-                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultHeight: e.target.value }))}
+                          onChange={(e) => setConfig((prev) => ({ ...prev, defaultHeight: e.target.value, defaultBoxRef: '', defaultBoxName: '' }))}
                           className="dusk-input dusk-num"
                           style={{ height: 36, fontSize: 12, padding: '0 6px', textAlign: 'center' }}
                           title="Висота (см)"

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { FALLBACK_NP_BOXES } from '@/lib/npBoxes';
 
 const NP_API_URL = 'https://api.novaposhta.ua/v2.0/json/';
 export const NP_CONFIG_KEY = 'nova_poshta_cabinet_config';
@@ -419,36 +420,48 @@ export async function listNpScanSheets(apiKey) {
 }
 
 export async function fetchNpBoxes(apiKey) {
-  const data = await npApiCall(apiKey, 'Common', 'getPackList', {});
-  const seen = new Set();
-  const boxes = [];
+  try {
+    const data = await npApiCall(apiKey, 'Common', 'getPackList', {});
+    const seen = new Set();
+    const boxes = [];
 
-  for (const p of data) {
-    const desc = String(p?.Description || '').trim();
-    if (!desc || !/коробк/i.test(desc)) continue;
-    // Skip duplicate "з наповнювачем" variants so the list is clean and readable
-    if (/з наповнювач/i.test(desc)) continue;
-    const lengthCm = Math.max(1, Math.round(Number(p.Length || 0) / 10));
-    const widthCm = Math.max(1, Math.round(Number(p.Width || 0) / 10));
-    const heightCm = Math.max(1, Math.round(Number(p.Height || 0) / 10));
-    const weight = Number(p.VolumetricWeight || 0) || 0.5;
-    if (!lengthCm || !widthCm || !heightCm) continue;
+    for (const p of data) {
+      const desc = String(p?.Description || '').trim();
+      if (!desc || !/коробк/i.test(desc)) continue;
+      // Skip duplicate "з наповнювачем" variants so the list is clean and readable
+      if (/з наповнювач/i.test(desc)) continue;
+      const lengthCm = Math.max(1, Math.round(Number(p.Length || 0) / 10));
+      const widthCm = Math.max(1, Math.round(Number(p.Width || 0) / 10));
+      const heightCm = Math.max(1, Math.round(Number(p.Height || 0) / 10));
+      const rawWeight = Number(p.VolumetricWeight || 0);
+      const weight = rawWeight > 0
+        ? rawWeight
+        : (Number(((lengthCm * widthCm * heightCm) / 4000).toFixed(2)) || 0.5);
+      if (!lengthCm || !widthCm || !heightCm) continue;
 
-    const dedupeKey = `${desc.toLowerCase()}_${lengthCm}_${widthCm}_${heightCm}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
+      const dedupeKey = `${desc.toLowerCase()}_${lengthCm}_${widthCm}_${heightCm}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
 
-    boxes.push({
-      ref: p.Ref,
-      name: desc,
-      length: lengthCm,
-      width: widthCm,
-      height: heightCm,
-      weight: Number(weight.toFixed(2))
-    });
+      boxes.push({
+        ref: p.Ref,
+        name: desc,
+        length: lengthCm,
+        width: widthCm,
+        height: heightCm,
+        weight: Number(weight.toFixed(2))
+      });
+    }
+
+    if (!boxes.length) {
+      return FALLBACK_NP_BOXES;
+    }
+
+    return boxes.sort((a, b) => a.weight - b.weight || a.name.localeCompare(b.name, 'uk'));
+  } catch (err) {
+    console.error('NP fetchNpBoxes fallback triggered:', err);
+    return FALLBACK_NP_BOXES;
   }
-
-  return boxes.sort((a, b) => a.weight - b.weight || a.name.localeCompare(b.name, 'uk'));
 }
 
 export function mapNpStatusCodeToOrderStatus(statusCode, statusText = '') {
