@@ -391,6 +391,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
   // Smart paste state
   const [showSmartPaste, setShowSmartPaste] = useState(false);
   const [smartPasteText, setSmartPasteText] = useState('');
+  const [aiParsingSmartPaste, setAiParsingSmartPaste] = useState(false);
   const [pendingWarehouseNumber, setPendingWarehouseNumber] = useState('');
 
   // Active item index for editing colors/notes inside the cart
@@ -1123,14 +1124,8 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     return parseFloat(formData.total) || cartTotal || 0;
   }, [formData.total, cartTotal]);
 
-  // Smart Paste execution
-  const applySmartPaste = async (rawText) => {
-    const textToParse = rawText || smartPasteText;
-    if (!textToParse.trim()) {
-      showToast('Вставте текст з даними клієнта', 'error');
-      return;
-    }
-
+  // Local regex + client NP fallback if /api/parse-recipient is unavailable
+  const applyLocalSmartPasteFallback = async (textToParse) => {
     const parsed = parseSmartShippingText(textToParse);
     const hasAnyParsed = Boolean(
       parsed.firstName ||
@@ -1152,169 +1147,282 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     if (parsed.phone) immediateUpdates.phone = parsed.phone;
     if (parsed.shippingMethod) immediateUpdates.shipping_method = parsed.shippingMethod;
 
-    smartPasteBusyRef.current = true;
-    try {
-      if (parsed.shippingMethod === 'pickup') {
-        immediateUpdates.city = 'Самовивіз';
+    if (parsed.shippingMethod === 'pickup') {
+      immediateUpdates.city = 'Самовивіз';
+      immediateUpdates.cityRef = '';
+      immediateUpdates.warehouse = '';
+      setFormData(prev => ({ ...prev, ...immediateUpdates }));
+      setNpCityQuery('Самовивіз');
+      setNpWarehouseQuery('');
+      setNpShowCities(false);
+      setNpShowWarehouses(false);
+      setPendingWarehouseNumber('');
+    } else if (parsed.shippingMethod === 'ukrposhta') {
+      if (parsed.cityQuery) {
+        immediateUpdates.city = parsed.cityQuery;
+        setNpCityQuery(parsed.cityQuery);
+      }
+      immediateUpdates.cityRef = '';
+      if (parsed.rawWarehouseHint) {
+        immediateUpdates.warehouse = parsed.rawWarehouseHint;
+        setNpWarehouseQuery(parsed.rawWarehouseHint);
+      }
+      setFormData(prev => ({ ...prev, ...immediateUpdates }));
+      setNpShowCities(false);
+      setNpShowWarehouses(false);
+      setPendingWarehouseNumber('');
+    } else {
+      const candidates = (
+        Array.isArray(parsed.cityCandidates) && parsed.cityCandidates.length > 0
+          ? parsed.cityCandidates
+          : (parsed.cityQuery ? [parsed.cityQuery] : [])
+      ).slice(0, 3);
+
+      if (candidates.length > 0) {
+        immediateUpdates.city = candidates[0];
         immediateUpdates.cityRef = '';
-        immediateUpdates.warehouse = '';
-        setFormData(prev => ({ ...prev, ...immediateUpdates }));
-        setNpCityQuery('Самовивіз');
-        setNpWarehouseQuery('');
-        setNpShowCities(false);
-        setNpShowWarehouses(false);
-        setPendingWarehouseNumber('');
-      } else if (parsed.shippingMethod === 'ukrposhta') {
-        if (parsed.cityQuery) {
-          immediateUpdates.city = parsed.cityQuery;
-          setNpCityQuery(parsed.cityQuery);
+        setNpCityQuery(candidates[0]);
+      }
+      if (parsed.rawWarehouseHint) {
+        immediateUpdates.warehouse = parsed.rawWarehouseHint;
+        setNpWarehouseQuery(parsed.rawWarehouseHint);
+      }
+
+      const selectBestWarehouse = (whList) => {
+        if (!Array.isArray(whList) || whList.length === 0) return null;
+        const isWhPostomat = (w) =>
+          w?.CategoryOfWarehouse === 'Postomat' ||
+          /поштомат|почтомат/i.test(String(w?.Description || ''));
+
+        if (parsed.warehouseNumber) {
+          const numStr = String(parsed.warehouseNumber).trim();
+          const sameNum = whList.filter((w) => String(w?.Number || '') === numStr);
+          return (
+            sameNum.find((w) => (parsed.isPostomat ? isWhPostomat(w) : !isWhPostomat(w))) ||
+            sameNum[0] ||
+            whList.find((w) => (parsed.isPostomat ? isWhPostomat(w) : !isWhPostomat(w))) ||
+            whList[0]
+          );
         }
-        immediateUpdates.cityRef = '';
-        if (parsed.rawWarehouseHint) {
-          immediateUpdates.warehouse = parsed.rawWarehouseHint;
-          setNpWarehouseQuery(parsed.rawWarehouseHint);
-        }
-        setFormData(prev => ({ ...prev, ...immediateUpdates }));
-        setNpShowCities(false);
-        setNpShowWarehouses(false);
-        setPendingWarehouseNumber('');
-      } else {
-        const candidates = (
-          Array.isArray(parsed.cityCandidates) && parsed.cityCandidates.length > 0
-            ? parsed.cityCandidates
-            : (parsed.cityQuery ? [parsed.cityQuery] : [])
-        ).slice(0, 3);
+        return whList[0];
+      };
 
-        if (candidates.length > 0) {
-          immediateUpdates.city = candidates[0];
-          immediateUpdates.cityRef = '';
-          setNpCityQuery(candidates[0]);
-        }
-        if (parsed.rawWarehouseHint) {
-          immediateUpdates.warehouse = parsed.rawWarehouseHint;
-          setNpWarehouseQuery(parsed.rawWarehouseHint);
-        }
+      setFormData(prev => ({ ...prev, ...immediateUpdates }));
 
-        const selectBestWarehouse = (whList) => {
-          if (!Array.isArray(whList) || whList.length === 0) return null;
-          const isWhPostomat = (w) =>
-            w?.CategoryOfWarehouse === 'Postomat' ||
-            /поштомат|почтомат/i.test(String(w?.Description || ''));
+      if (candidates.length > 0) {
+        let resolvedCity = false;
+        const regionRoot = (parsed.regionHint || '').toLowerCase().slice(0, 5);
+        const baseCityDesc = (c) => String(c?.Description || '').split('(')[0].trim().toLowerCase();
+        const matchesRegion = (c) => regionRoot && String(c?.AreaDescription || '').toLowerCase().includes(regionRoot);
 
-          if (parsed.warehouseNumber) {
-            const numStr = String(parsed.warehouseNumber).trim();
-            const sameNum = whList.filter((w) => String(w?.Number || '') === numStr);
-            return (
-              sameNum.find((w) => (parsed.isPostomat ? isWhPostomat(w) : !isWhPostomat(w))) ||
-              sameNum[0] ||
-              whList.find((w) => (parsed.isPostomat ? isWhPostomat(w) : !isWhPostomat(w))) ||
-              whList[0]
-            );
-          }
-          return whList[0];
-        };
+        try {
+          setNpLoadingCities(true);
+          for (const cand of candidates) {
+            const cities = await novaPoshta.getCities(cand);
+            if (!Array.isArray(cities) || cities.length === 0) continue;
 
-        setFormData(prev => ({ ...prev, ...immediateUpdates }));
+            const candLower = cand.toLowerCase();
+            const bestCity =
+              (regionRoot && cities.find((c) => String(c?.Description || '').toLowerCase() === candLower && matchesRegion(c))) ||
+              cities.find((c) => String(c?.Description || '').toLowerCase() === candLower) ||
+              (regionRoot && cities.find((c) => baseCityDesc(c) === candLower && matchesRegion(c))) ||
+              cities.find((c) => baseCityDesc(c) === candLower) ||
+              (regionRoot && cities.find((c) => matchesRegion(c))) ||
+              cities[0];
 
-        if (candidates.length > 0) {
-          let resolvedCity = false;
-          const regionRoot = (parsed.regionHint || '').toLowerCase().slice(0, 5);
-          const baseCityDesc = (c) => String(c?.Description || '').split('(')[0].trim().toLowerCase();
-          const matchesRegion = (c) => regionRoot && String(c?.AreaDescription || '').toLowerCase().includes(regionRoot);
+            if (!bestCity) continue;
 
-          try {
-            setNpLoadingCities(true);
-            for (const cand of candidates) {
-              const cities = await novaPoshta.getCities(cand);
-              if (!Array.isArray(cities) || cities.length === 0) continue;
+            resolvedCity = true;
+            const resolvedUpdates = {
+              city: bestCity.Description,
+              cityRef: bestCity.Ref
+            };
+            setNpCityQuery(bestCity.Description);
+            setNpShowCities(false);
 
-              const candLower = cand.toLowerCase();
-              const bestCity =
-                (regionRoot && cities.find((c) => String(c?.Description || '').toLowerCase() === candLower && matchesRegion(c))) ||
-                cities.find((c) => String(c?.Description || '').toLowerCase() === candLower) ||
-                (regionRoot && cities.find((c) => baseCityDesc(c) === candLower && matchesRegion(c))) ||
-                cities.find((c) => baseCityDesc(c) === candLower) ||
-                (regionRoot && cities.find((c) => matchesRegion(c))) ||
-                cities[0];
+            if (parsed.warehouseNumber || parsed.rawWarehouseHint) {
+              try {
+                setNpLoadingWarehouses(true);
+                const whList = parsed.warehouseNumber
+                  ? await novaPoshta.getWarehouseByNumber(bestCity.Ref, parsed.warehouseNumber)
+                  : await novaPoshta.getWarehouses(bestCity.Ref, parsed.rawWarehouseHint, '100');
 
-              if (!bestCity) continue;
-
-              resolvedCity = true;
-              const resolvedUpdates = {
-                city: bestCity.Description,
-                cityRef: bestCity.Ref
-              };
-              setNpCityQuery(bestCity.Description);
-              setNpShowCities(false);
-
-              if (parsed.warehouseNumber || parsed.rawWarehouseHint) {
-                try {
-                  setNpLoadingWarehouses(true);
-                  const whList = parsed.warehouseNumber
-                    ? await novaPoshta.getWarehouseByNumber(bestCity.Ref, parsed.warehouseNumber)
-                    : await novaPoshta.getWarehouses(bestCity.Ref, parsed.rawWarehouseHint, '100');
-
-                  const matchedWh = selectBestWarehouse(whList);
-                  if (matchedWh) {
-                    resolvedUpdates.warehouse = matchedWh.Description;
-                    setNpWarehouseQuery(matchedWh.Description);
-                    setNpWarehouses(whList);
-                    setNpShowWarehouses(false);
-                    setPendingWarehouseNumber('');
-                  } else if (parsed.warehouseNumber) {
-                    setPendingWarehouseNumber(parsed.warehouseNumber);
-                  }
-                } catch (_) {
-                  if (parsed.warehouseNumber) setPendingWarehouseNumber(parsed.warehouseNumber);
-                } finally {
-                  setNpLoadingWarehouses(false);
+                const matchedWh = selectBestWarehouse(whList);
+                if (matchedWh) {
+                  resolvedUpdates.warehouse = matchedWh.Description;
+                  setNpWarehouseQuery(matchedWh.Description);
+                  setNpWarehouses(whList);
+                  setNpShowWarehouses(false);
+                  setPendingWarehouseNumber('');
+                } else if (parsed.warehouseNumber) {
+                  setPendingWarehouseNumber(parsed.warehouseNumber);
                 }
-              } else {
-                setPendingWarehouseNumber('');
+              } catch (_) {
+                if (parsed.warehouseNumber) setPendingWarehouseNumber(parsed.warehouseNumber);
+              } finally {
+                setNpLoadingWarehouses(false);
               }
-
-              setFormData(prev => ({ ...prev, ...resolvedUpdates }));
-              break;
+            } else {
+              setPendingWarehouseNumber('');
             }
-          } catch (_) {
-          } finally {
-            setNpLoadingCities(false);
-          }
 
-          if (!resolvedCity) {
-            setFormData(prev => ({
-              ...prev,
-              city: candidates[0],
-              cityRef: '',
-              warehouse: parsed.rawWarehouseHint || prev.warehouse
-            }));
+            setFormData(prev => ({ ...prev, ...resolvedUpdates }));
+            break;
           }
-        } else if ((parsed.warehouseNumber || parsed.rawWarehouseHint) && formData.cityRef) {
-          try {
-            setNpLoadingWarehouses(true);
-            const whList = parsed.warehouseNumber
-              ? await novaPoshta.getWarehouseByNumber(formData.cityRef, parsed.warehouseNumber)
-              : await novaPoshta.getWarehouses(formData.cityRef, parsed.rawWarehouseHint, '100');
-            const matchedWh = selectBestWarehouse(whList);
-            if (matchedWh) {
-              setFormData(prev => ({ ...prev, warehouse: matchedWh.Description }));
-              setNpWarehouseQuery(matchedWh.Description);
-              setNpWarehouses(whList);
-              setNpShowWarehouses(false);
-            }
-          } catch (_) {
-          } finally {
-            setNpLoadingWarehouses(false);
+        } catch (_) {
+        } finally {
+          setNpLoadingCities(false);
+        }
+
+        if (!resolvedCity) {
+          setFormData(prev => ({
+            ...prev,
+            city: candidates[0],
+            cityRef: '',
+            warehouse: parsed.rawWarehouseHint || prev.warehouse
+          }));
+        }
+      } else if ((parsed.warehouseNumber || parsed.rawWarehouseHint) && formData.cityRef) {
+        try {
+          setNpLoadingWarehouses(true);
+          const whList = parsed.warehouseNumber
+            ? await novaPoshta.getWarehouseByNumber(formData.cityRef, parsed.warehouseNumber)
+            : await novaPoshta.getWarehouses(formData.cityRef, parsed.rawWarehouseHint, '100');
+          const matchedWh = selectBestWarehouse(whList);
+          if (matchedWh) {
+            setFormData(prev => ({ ...prev, warehouse: matchedWh.Description }));
+            setNpWarehouseQuery(matchedWh.Description);
+            setNpWarehouses(whList);
+            setNpShowWarehouses(false);
           }
+        } catch (_) {
+        } finally {
+          setNpLoadingWarehouses(false);
         }
       }
-    } finally {
-      smartPasteBusyRef.current = false;
     }
 
     setShowSmartPaste(false);
     setSmartPasteText('');
     showToast('Реквізити розпізнано та заповнено', 'success');
+  };
+
+  // Smart Paste execution (Gemini AI via /api/parse-recipient + local fallback)
+  const applySmartPaste = async (rawText) => {
+    if (aiParsingSmartPaste) return;
+    const textToParse = rawText || smartPasteText;
+    if (!textToParse.trim()) {
+      showToast('Вставте текст з даними клієнта', 'error');
+      return;
+    }
+
+    setAiParsingSmartPaste(true);
+    smartPasteBusyRef.current = true;
+    try {
+      let apiHandled = false;
+      try {
+        const res = await fetch('/api/parse-recipient', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: textToParse })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.ok && data?.parsed) {
+            apiHandled = true;
+            const p = data.parsed;
+            const hasAny = Boolean(
+              p.firstName ||
+              p.lastName ||
+              p.phone ||
+              p.city ||
+              p.warehouse ||
+              p.warehouseNumber ||
+              p.shippingMethod ||
+              p.notes
+            );
+            if (!hasAny) {
+              showToast('Не вдалося розпізнати реквізити з тексту', 'error');
+              return;
+            }
+
+            const updates = {};
+            if (p.firstName) updates.firstName = p.firstName;
+            if (p.lastName) updates.lastName = p.lastName;
+            if (p.phone) updates.phone = p.phone;
+            if (p.shippingMethod) updates.shipping_method = p.shippingMethod;
+
+            if (p.shippingMethod === 'pickup') {
+              updates.city = 'Самовивіз';
+              updates.cityRef = '';
+              updates.warehouse = '';
+              setNpCityQuery('Самовивіз');
+              setNpWarehouseQuery('');
+            } else {
+              if (p.city) {
+                updates.city = p.city;
+                updates.cityRef = p.cityRef || '';
+                setNpCityQuery(p.city);
+              }
+              const whVal = p.warehouse || p.rawWarehouseHint || '';
+              if (whVal) {
+                updates.warehouse = whVal;
+                setNpWarehouseQuery(whVal);
+              }
+
+              if (!p.city && !p.warehouse && p.warehouseNumber && formData.cityRef) {
+                try {
+                  const whList = await novaPoshta.getWarehouseByNumber(formData.cityRef, p.warehouseNumber);
+                  if (Array.isArray(whList) && whList.length > 0) {
+                    const isWhPostomat = (w) =>
+                      w?.CategoryOfWarehouse === 'Postomat' ||
+                      /поштомат|почтомат/i.test(String(w?.Description || ''));
+                    const sameNum = whList.filter((w) => String(w?.Number || '') === String(p.warehouseNumber).trim());
+                    const matchedWh =
+                      sameNum.find((w) => (p.isPostomat ? isWhPostomat(w) : !isWhPostomat(w))) ||
+                      sameNum[0] ||
+                      whList[0];
+                    if (matchedWh?.Description) {
+                      updates.warehouse = matchedWh.Description;
+                      setNpWarehouseQuery(matchedWh.Description);
+                      setNpWarehouses(whList);
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+
+            if (p.notes) {
+              const existingNotes = String(formData.notes || '').trim();
+              if (!existingNotes.toLowerCase().includes(p.notes.toLowerCase())) {
+                updates.notes = existingNotes ? `${existingNotes} · ${p.notes}` : p.notes;
+              }
+            }
+
+            setFormData(prev => ({ ...prev, ...updates }));
+            if (Array.isArray(data.warehouses) && data.warehouses.length > 0) {
+              setNpWarehouses(data.warehouses);
+            }
+            setNpShowCities(false);
+            setNpShowWarehouses(false);
+            setPendingWarehouseNumber('');
+            setShowSmartPaste(false);
+            setSmartPasteText('');
+            showToast(
+              data.usedAi ? 'Реквізити розпізнано ШІ (Gemini)' : 'Реквізити розпізнано та заповнено',
+              'success'
+            );
+          }
+        }
+      } catch (_) {}
+
+      if (!apiHandled) {
+        await applyLocalSmartPasteFallback(textToParse);
+      }
+    } finally {
+      setAiParsingSmartPaste(false);
+      smartPasteBusyRef.current = false;
+    }
   };
 
   const handlePasteFromClipboard = async () => {
@@ -1332,12 +1440,19 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
 
   const handleFieldSmartPaste = (e) => {
     const pasted = e.clipboardData?.getData('text') || '';
-    if (!pasted || pasted.trim().length < 16) return;
+    const trimmed = pasted.trim();
+    if (!trimmed || trimmed.length < 16) return;
+    const isMultilineBlock = /[\r\n]/.test(pasted) && trimmed.length >= 20;
     const looksLikeBlock =
-      /[\r\n]/.test(pasted) ||
+      isMultilineBlock ||
       /(?:\+?38|8)?[\s\-()]*0\d{2}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}/.test(pasted) ||
       /(?:відділення|поштомат|місто|отделение|нп\s*\d)/i.test(pasted);
     if (!looksLikeBlock) return;
+    if (isMultilineBlock) {
+      e.preventDefault();
+      applySmartPaste(pasted);
+      return;
+    }
     const parsed = parseSmartShippingText(pasted);
     const fieldCount = [
       parsed.phone,
@@ -4233,12 +4348,32 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                         <button
                           type="button"
                           onClick={handlePasteFromClipboard}
+                          disabled={aiParsingSmartPaste}
                           className="dusk-facet-pill active"
-                          style={{ padding: '4px 10px', fontSize: 11.5 }}
-                          title="Автоматично розпізнати ПІБ, телефон, місто та відділення з буфера обміну"
+                          style={{ padding: '4px 10px', fontSize: 11.5, opacity: aiParsingSmartPaste ? 0.75 : 1 }}
+                          title="Автоматично розпізнати ПІБ, телефон, місто та відділення з буфера обміну за допомогою ШІ"
                         >
-                          <ClipboardPaste size={12} />
-                          <span>Вставити з буфера</span>
+                          {aiParsingSmartPaste ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <ClipboardPaste size={12} />
+                          )}
+                          <span>{aiParsingSmartPaste ? 'ШІ розпізнає…' : 'Вставити з буфера'}</span>
+                          {!aiParsingSmartPaste && (
+                            <span
+                              style={{
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                padding: '1px 5px',
+                                borderRadius: 999,
+                                background: 'var(--color-accent)',
+                                color: 'var(--color-accent-ink)',
+                                lineHeight: 1.2
+                              }}
+                            >
+                              AI
+                            </span>
+                          )}
                         </button>
                         <button
                           type="button"
@@ -4258,7 +4393,8 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                       <textarea
                         ref={smartPasteInputRef}
                         rows={1}
-                        placeholder="Або вставте сюди повідомлення клієнта (ПІБ, тел, місто, відділення НП)…"
+                        disabled={aiParsingSmartPaste}
+                        placeholder="Вставте повідомлення клієнта — ШІ (Gemini) автоматично розбере ПІБ, тел, місто і відділення…"
                         value={smartPasteText}
                         onPaste={(e) => {
                           const pasted = e.clipboardData?.getData('text');
@@ -4292,17 +4428,20 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                           padding: '5px 10px',
                           fontSize: 12,
                           flex: 1,
-                          borderStyle: 'dashed'
+                          borderStyle: 'dashed',
+                          opacity: aiParsingSmartPaste ? 0.65 : 1
                         }}
                       />
                       {smartPasteText && (
                         <button
                           type="button"
+                          disabled={aiParsingSmartPaste}
                           onClick={() => applySmartPaste(smartPasteText)}
                           className="dusk-btn dusk-btn--primary dusk-btn--sm"
                           style={{ height: 32 }}
                         >
-                          Розпізнати
+                          {aiParsingSmartPaste && <Loader2 size={12} className="animate-spin" />}
+                          <span>{aiParsingSmartPaste ? 'ШІ…' : 'Розпізнати'}</span>
                         </button>
                       )}
                     </div>
