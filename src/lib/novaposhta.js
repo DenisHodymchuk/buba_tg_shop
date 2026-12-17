@@ -56,5 +56,20 @@ export const novaPoshta = {
     }
 
     return npRequest('Address', 'getWarehouses', methodProperties);
+  },
+
+  // Точний пошук відділення або поштомату за номером у межах міста (важливо для великих міст на кшталт Києва)
+  getWarehouseByNumber: async (cityRef, numberStr) => {
+    if (!cityRef || !numberStr) return [];
+    const cleanNum = String(numberStr).trim();
+    const exact = await npRequest('Address', 'getWarehouses', {
+      CityRef: cityRef,
+      WarehouseId: cleanNum,
+      Limit: '50'
+    });
+    if (Array.isArray(exact) && exact.length > 0) {
+      return exact;
+    }
+    return novaPoshta.getWarehouses(cityRef, cleanNum, '100');
   }
 };

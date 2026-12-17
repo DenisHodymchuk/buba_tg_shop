@@ -51,33 +51,374 @@ export function getColorMeta(colorNameOrId) {
   ) || { id: lower, label: colorNameOrId, hex: '#a78bfa', border: '#a78bfa' };
 }
 
+const KNOWN_UA_CITIES_LIST = [
+  // Обласні центри та найбільші міста
+  'Київ', 'Харків', 'Одеса', 'Дніпро', 'Львів', 'Запоріжжя', 'Вінниця', 'Чернігів',
+  'Рівне', 'Миколаїв', 'Тернопіль', 'Чернівці', 'Хмельницький', 'Кропивницький',
+  'Ужгород', 'Луцьк', 'Житомир', 'Суми', 'Полтава', 'Черкаси', 'Івано-Франківськ', 'Херсон',
+  // Великі міста та райцентри
+  'Кривий Ріг', 'Біла Церква', 'Маріуполь', 'Кременчук', 'Кам\'янське', 'Краматорськ',
+  'Мелітополь', 'Слов\'янськ', 'Умань', 'Бердянськ', 'Нікополь', 'Бровари', 'Бориспіль',
+  'Ірпінь', 'Буча', 'Вишгород', 'Вишневе', 'Софіївська Борщагівка', 'Петропавлівська Борщагівка',
+  'Обухів', 'Васильків', 'Фастів', 'Боярка', 'Гостомель', 'Ворзель', 'Коцюбинське',
+  'Чабани', 'Гатне', 'Крюківщина', 'Козин', 'Українка', 'Переяслав', 'Яготин',
+  'Білогородка', 'Велика Димерка', 'Мукачево', 'Дрогобич', 'Стрий', 'Червоноград',
+  'Шептицький', 'Трускавець', 'Самбір', 'Новий Розділ', 'Старий Самбір', 'Зимна Вода',
+  'Сокільники', 'Винники', 'Жовква', 'Броди', 'Золочів', 'Коломия', 'Калуш', 'Надвірна',
+  'Долина', 'Кам\'янець-Подільський', 'Нетішин', 'Славута', 'Шепетівка', 'Старокостянтинів',
+  'Ковель', 'Нововолинськ', 'Володимир', 'Вараш', 'Дубно', 'Сарни', 'Костопіль',
+  'Бердичів', 'Коростень', 'Звягель', 'Новоград-Волинський', 'Коростишів', 'Малин',
+  'Конотоп', 'Шостка', 'Охтирка', 'Ромни', 'Глухів', 'Прилуки', 'Ніжин', 'Бахмач',
+  'Корюківка', 'Сміла', 'Золотоноша', 'Канів', 'Звенигородка', 'Лубни', 'Миргород',
+  'Горішні Плавні', 'Гадяч', 'Первомайськ', 'Вознесенськ', 'Южноукраїнськ', 'Південноукраїнськ',
+  'Очаків', 'Чорноморськ', 'Ізмаїл', 'Білгород-Дністровський', 'Подільськ', 'Южне',
+  'Південне', 'Теплодар', 'Роздільна', 'Арциз', 'Олександрія', 'Світловодськ', 'Знам\'янка',
+  'Павлоград', 'Новомосковськ', 'Самар', 'Жовті Води', 'Марганець', 'Покров',
+  'Першотравенськ', 'Шахтарське', 'Синельникове', 'Верхньодніпровськ', 'Енергодар',
+  'Токмак', 'Пологи', 'Чугуїв', 'Лозова', 'Ізюм', 'Куп\'янськ', 'Балаклія', 'Люботин',
+  'Первомайський', 'Златопіль', 'Богодухів', 'Дергачі', 'Могилів-Подільський', 'Жмеринка',
+  'Хмільник', 'Козятин', 'Ладижин', 'Гайсин', 'Нова Каховка', 'Каховка', 'Олешки',
+  'Генічеськ', 'Скадовськ', 'Добропілля', 'Покровськ', 'Мирноград', 'Костянтинівка',
+  'Дружківка', 'Бахмут', 'Сєвєродонецьк', 'Лисичанськ', 'Рубіжне', 'Березань', 'Славутич',
+  'Тетіїв', 'Сквира', 'Богуслав', 'Кагарлик', 'Миронівка', 'Радомишль', 'Олевськ', 'Овруч'
+];
+
+const CITY_LOOKUP_MAP = (() => {
+  const map = new Map();
+  const add = (alias, canonical) => {
+    map.set(alias.toLowerCase().replace(/[’ʼ`]/g, '\'').replace(/\s+/g, ' ').trim(), canonical);
+  };
+
+  KNOWN_UA_CITIES_LIST.forEach((city) => add(city, city));
+
+  const aliases = {
+    'киев': 'Київ',
+    'києві': 'Київ',
+    'киеве': 'Київ',
+    'харьков': 'Харків',
+    'харкові': 'Харків',
+    'харькове': 'Харків',
+    'одесса': 'Одеса',
+    'одесі': 'Одеса',
+    'одессе': 'Одеса',
+    'днепр': 'Дніпро',
+    'днепропетровск': 'Дніпро',
+    'дніпрі': 'Дніпро',
+    'дніпропетровськ': 'Дніпро',
+    'львов': 'Львів',
+    'львові': 'Львів',
+    'львове': 'Львів',
+    'запорожье': 'Запоріжжя',
+    'запоріжжі': 'Запоріжжя',
+    'винница': 'Вінниця',
+    'вінниці': 'Вінниця',
+    'чернигов': 'Чернігів',
+    'ровно': 'Рівне',
+    'николаев': 'Миколаїв',
+    'тернополь': 'Тернопіль',
+    'черновцы': 'Чернівці',
+    'хмельницкий': 'Хмельницький',
+    'кропивницкий': 'Кропивницький',
+    'кировоград': 'Кропивницький',
+    'кіровоград': 'Кропивницький',
+    'ужгород': 'Ужгород',
+    'луцк': 'Луцьк',
+    'житомир': 'Житомир',
+    'сумы': 'Суми',
+    'полтава': 'Полтава',
+    'черкассы': 'Черкаси',
+    'ивано-франковск': 'Івано-Франківськ',
+    'івано франківськ': 'Івано-Франківськ',
+    'ивано франковск': 'Івано-Франківськ',
+    'херсон': 'Херсон',
+    'кривой рог': 'Кривий Ріг',
+    'белая церковь': 'Біла Церква',
+    'кременчуг': 'Кременчук',
+    'каменское': 'Кам\'янське',
+    'днепродзержинск': 'Кам\'янське',
+    'славянск': 'Слов\'янськ',
+    'бердянск': 'Бердянськ',
+    'никополь': 'Нікополь',
+    'бровары': 'Бровари',
+    'борисполь': 'Бориспіль',
+    'ирпень': 'Ірпінь',
+    'вышгород': 'Вишгород',
+    'вишневое': 'Вишневе',
+    'софиевская борщаговка': 'Софіївська Борщагівка',
+    'петропавловская борщаговка': 'Петропавлівська Борщагівка',
+    'обухов': 'Обухів',
+    'васильков': 'Васильків',
+    'фастов': 'Фастів',
+    'гостомель': 'Гостомель',
+    'белогородка': 'Білогородка',
+    'мукачево': 'Мукачево',
+    'дрогобыч': 'Дрогобич',
+    'стрий': 'Стрий',
+    'коломыя': 'Коломия',
+    'каменец-подольский': 'Кам\'янець-Подільський',
+    'ковель': 'Ковель',
+    'бердичев': 'Бердичів',
+    'коростышев': 'Коростишів',
+    'конотоп': 'Конотоп',
+    'ахтырка': 'Охтирка',
+    'прилуки': 'Прилуки',
+    'нежин': 'Ніжин',
+    'смела': 'Сміла',
+    'черноморск': 'Чорноморськ',
+    'измаил': 'Ізмаїл',
+    'белгород-днестровский': 'Білгород-Дністровський',
+    'александрия': 'Олександрія',
+    'павлоград': 'Павлоград',
+    'желтые воды': 'Жовті Води',
+    'новая каховка': 'Нова Каховка',
+    'чугуев': 'Чугуїв',
+    'изюм': 'Ізюм',
+    'жмеринка': 'Жмеринка',
+    'могилев-подольский': 'Могилів-Подільський',
+    'северодонецк': 'Сєвєродонецьк',
+    'мариуполь': 'Маріуполь',
+    'краматорск': 'Краматорськ',
+    'мелитополь': 'Мелітополь',
+    'энергодар': 'Енергодар',
+    'каменка': 'Кам\'янка',
+    'переяслав-хмельницкий': 'Переяслав',
+    'переяслав-хмельницький': 'Переяслав'
+  };
+
+  Object.entries(aliases).forEach(([k, v]) => add(k, v));
+  return map;
+})();
+
+const COMMON_FIRST_NAMES = new Set([
+  // Ukrainian & Russian female names + diminutives
+  'людмила', 'олена', 'ірина', 'оксана', 'наталія', 'наталя', 'тетяна', 'марія',
+  'анна', 'ганна', 'ольга', 'юлія', 'катерина', 'вікторія', 'анастасія', 'дарія',
+  'дарина', 'софія', 'поліна', 'аліна', 'діана', 'валерія', 'вероніка', 'христина',
+  'кристина', 'марина', 'інна', 'алла', 'лілія', 'галина', 'валентина', 'тамара',
+  'лариса', 'любов', 'надія', 'віра', 'єлизавета', 'ліза', 'яна', 'єва', 'злата',
+  'мілана', 'кіра', 'уляна', 'соломія', 'олеся', 'леся', 'таїсія', 'ангеліна',
+  'каріна', 'ілона', 'жанна', 'олександра', 'євгенія', 'ксенія', 'мар\'яна',
+  'маргарита', 'світлана', 'богдана', 'ярослава', 'мирослава', 'сніжана', 'віталіна',
+  'руслана', 'зоряна', 'ліна', 'ніна', 'зінаїда', 'раїса', 'клавдія', 'люба',
+  'елена', 'ирина', 'татьяна', 'светлана', 'екатерина', 'виктория', 'дарья',
+  'наталья', 'анастасия', 'мария', 'софья', 'полина', 'алина', 'диана', 'валерия',
+  'кристина', 'анна', 'надежда', 'любовь', 'вера', 'елизавета', 'алиса', 'аліса',
+  'влада', 'міла', 'мила', 'кароліна', 'каролина', 'соломія', 'емелія', 'емілія',
+  'таміла', 'регіна', 'альона', 'алена', 'юліана', 'неля', 'майя', 'орина',
+  'настя', 'катя', 'маша', 'даша', 'саша', 'юля', 'віка', 'вика', 'іра', 'ира',
+  'оля', 'таня', 'лена', 'лєна', 'свєта', 'света', 'наташа', 'люда', 'тоня',
+  // Ukrainian & Russian male names + diminutives
+  'дмитро', 'олександр', 'сергій', 'андрій', 'володимир', 'олексій', 'максим',
+  'іван', 'денис', 'роман', 'євген', 'євгеній', 'віталій', 'ігор', 'олег',
+  'микола', 'василь', 'петро', 'богдан', 'владислав', 'влад', 'ярослав', 'артем',
+  'антон', 'вадим', 'віктор', 'валерій', 'руслан', 'тарас', 'назар', 'назарій',
+  'павло', 'михайло', 'юрій', 'станіслав', 'костянтин', 'кирило', 'ілля', 'матвій',
+  'тимофій', 'данило', 'даніїл', 'арсен', 'арсеній', 'марко', 'марк', 'гліб',
+  'степан', 'григорій', 'анатолій', 'леонід', 'геннадій', 'борис', 'в\'ячеслав',
+  'святослав', 'ростислав', 'мирослав', 'любомир', 'орест', 'остап', 'захар',
+  'макар', 'едуард', 'артур', 'тимур', 'давид', 'федір', 'георгій', 'єгор',
+  'микита', 'нікіта', 'семен', 'валентин', 'зіновій', 'юліан', 'лук\'ян', 'платон',
+  'алексей', 'дмитрий', 'сергей', 'андрей', 'владимир', 'николай', 'василий',
+  'пётр', 'петр', 'евгений', 'виталий', 'игорь', 'павел', 'михаил', 'юрий',
+  'константин', 'кирилл', 'илья', 'даниил', 'григорий', 'анатолий', 'вячеслав',
+  'фёдор', 'федор', 'александр', 'никита', 'матвей', 'тимофей', 'арсений',
+  'геннадий', 'леонид', 'егорий', 'валера', 'діма', 'дима', 'вова', 'коля',
+  'вася', 'петя', 'паша', 'міша', 'миша', 'юра', 'ваня', 'костя', 'рома',
+  'женя', 'толік', 'толик', 'стас', 'серьожа', 'сашко', 'слава', 'боря', 'ігорьок'
+]);
+
+const NOISE_PHRASES = new Set([
+  'відправка', 'відправлення', 'доставка', 'заказ', 'замовлення', 'посилка',
+  'реквізити', 'дані', 'дані для відправки', 'дані на відправку', 'дані отримувача',
+  'дані одержувача', 'адреса', 'адреса доставки', 'адреса відділення',
+  'отримувач', 'одержувач', 'получатель', 'піб', 'фіо', 'телефон', 'тел',
+  'номер', 'номер телефону', 'контактний телефон', 'номер отримувача', 'номер одержувача',
+  'контакти', 'нова пошта', 'новая почта', 'новою поштою', 'нової пошти', 'нп',
+  'укрпошта', 'укрпочта', 'уп', 'самовивіз', 'відділення', 'отделение',
+  'поштомат', 'почтомат', 'пошта', 'на пошту', 'на відділення', 'на поштомат',
+  'куди', 'кому', 'поштовий індекс', 'індекс', 'місто', 'населений пункт',
+  'доброго дня', 'добрий день', 'доброго вечора', 'добрий вечір', 'доброго ранку',
+  'привіт', 'вітаю', 'дякую', 'спасибі', 'будь ласка', 'оплата', 'наложка',
+  'наложкою', 'наложений', 'наложений платіж', 'накладений', 'накладений платіж',
+  'післяплата', 'передплата', 'аванс', 'оплачено', 'оплатив', 'оплатила',
+  'оплата наложкою', 'оплата при отриманні', 'на карту', 'карта', 'картка',
+  'готівка', 'чек', 'скрін', 'скрин'
+]);
+
+function lookupKnownCity(raw) {
+  if (!raw) return '';
+  const norm = String(raw).toLowerCase().replace(/[’ʼ`]/g, '\'').replace(/\s+/g, ' ').trim();
+  return CITY_LOOKUP_MAP.get(norm) || '';
+}
+
+function titleCaseWord(word) {
+  if (!word) return '';
+  const isAllLower = word === word.toLowerCase();
+  const isAllUpper = word.length > 1 && word === word.toUpperCase();
+  if (!isAllLower && !isAllUpper) return word;
+  return word
+    .toLowerCase()
+    .split('-')
+    .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
+    .join('-');
+}
+
+function titleCasePhrase(phrase) {
+  return String(phrase || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(titleCaseWord)
+    .join(' ');
+}
+
+function isKnownFirstName(word) {
+  if (!word) return false;
+  const clean = String(word).toLowerCase().replace(/[’ʼ`]/g, '\'').replace(/[^а-яіїєґёa-z'\-]/gi, '');
+  return COMMON_FIRST_NAMES.has(clean);
+}
+
+function isPatronymic(word) {
+  if (!word) return false;
+  const clean = String(word).toLowerCase().replace(/[’ʼ`]/g, '\'').trim();
+  return clean.length >= 6 && /(?:ович|евич|євич|івна|ївна|овна|евна)$/i.test(clean);
+}
+
+function looksLikeSurname(word) {
+  if (!word) return false;
+  const clean = String(word).toLowerCase().replace(/[’ʼ`]/g, '\'').trim();
+  if (clean.length < 4 || isKnownFirstName(clean)) return false;
+  return /(?:енко|єнко|ський|ська|цький|цька|зький|зька|чук|щук|юк|ук|ович|евич|євич|ов|ова|ев|ева|єв|єва|ін|іна|ин|ина|ко|ак|як|ишин|шин|ейко|айко|уш|аш)$/i.test(clean);
+}
+
+function isNoiseSegment(seg) {
+  if (!seg) return true;
+  const norm = String(seg)
+    .toLowerCase()
+    .replace(/[’ʼ`]/g, '\'')
+    .replace(/[:.\-–—!?]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm || norm.length < 2) return true;
+  if (NOISE_PHRASES.has(norm)) return true;
+  if (/^(?:тел|телефон|номер|оплата|наложк|передплат|аванс|відправ|доставк|отримувач|одержувач)\s*[:.\-]*$/i.test(norm)) {
+    return true;
+  }
+  return false;
+}
+
+function isStreetSegment(seg) {
+  if (!seg) return false;
+  return /^(?:вул\.?|вулиця|ул\.?|улица|просп\.?|пр-т\.?|пр\.|проспект|бульв\.?|б-р|бульвар|пров\.?|провулок|пл\.?|площа|жк(?![а-яіїєґё])|буд\.?|дім|дом|кв\.?|корп\.?)(?:\s|$)/i.test(seg.trim());
+}
+
+function stripLeadingServicePrefix(seg) {
+  let s = String(seg || '').trim();
+  const prefixRegex = /^(?:відправка|відправлення|доставка|на\s+відправку|дані\s+(?:для\s+|на\s+)?відправки|реквізити|нова\s*пошта|новая\s*почта|новою\s*поштою|нп(?![а-яіїєґё])|укрпошта|укрпочта|адреса(?:\s+доставки)?|заказ\s+новая\s+почта|замовлення)\s*[:.\-]?\s*/i;
+  for (let i = 0; i < 2; i++) {
+    const next = s.replace(prefixRegex, '').trim();
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
+
+function splitUkrainianFullName(rawName) {
+  const words = String(rawName || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .map(titleCaseWord);
+
+  if (words.length === 0) return { firstName: '', lastName: '' };
+  if (words.length === 1) return { firstName: words[0], lastName: '' };
+
+  if (words.length >= 3) {
+    const [w0, w1, w2] = words;
+    if (isPatronymic(w2)) {
+      if (isKnownFirstName(w0) && !isKnownFirstName(w1)) {
+        return { firstName: w0, lastName: w1 };
+      }
+      return { lastName: w0, firstName: w1 };
+    }
+    if (isPatronymic(w1)) {
+      return { firstName: w0, lastName: w2 };
+    }
+  }
+
+  const [w0, w1] = words;
+  const w0First = isKnownFirstName(w0);
+  const w1First = isKnownFirstName(w1);
+  const w0Sur = looksLikeSurname(w0);
+  const w1Sur = looksLikeSurname(w1);
+
+  if (w1First && !w0First) {
+    return { lastName: w0, firstName: w1 };
+  }
+  if (w0First && !w1First) {
+    return { firstName: w0, lastName: w1 };
+  }
+  if (w0Sur && !w1Sur) {
+    return { lastName: w0, firstName: w1 };
+  }
+  if (w1Sur && !w0Sur) {
+    return { firstName: w0, lastName: w1 };
+  }
+  return { firstName: w0, lastName: w1 };
+}
+
 /**
  * Smart Paste Parser for Ukrainian shipping details from Instagram / Telegram / OLX messages.
- * Example input:
- * "Коваленко Дмитро, 097 123 45 67, м. Київ, відділення №25"
+ * Supports multiline blocks, service headers ("Відправка"), explicit labels ("Місто Київ", "м.Київ"),
+ * Ukrainian/Russian spellings, postomats vs branches, Ukrposhta, and automatic First/Last name order.
  */
 export function parseSmartShippingText(rawText) {
   if (!rawText || typeof rawText !== 'string') return {};
 
-  const text = rawText.trim();
   const result = {
     firstName: '',
     lastName: '',
     phone: '',
     cityQuery: '',
+    cityCandidates: [],
+    regionHint: '',
     warehouseNumber: '',
-    rawWarehouseHint: ''
+    isPostomat: false,
+    rawWarehouseHint: '',
+    shippingMethod: ''
   };
 
-  // 1. Extract Ukrainian phone number
-  const phoneRegex = /(?:\+?38)?[\s\-()]*?(0\d{2}[\s\-()]*?\d{3}[\s\-()]*?\d{2}[\s\-()]*?\d{2}|\d{9})/g;
-  const phoneMatch = phoneRegex.exec(text);
-  let remainingText = text;
+  // 1. Normalize line endings, apostrophes, and strip emojis/decorative bullets
+  let remainingText = rawText
+    .replace(/\r\n?/g, '\n')
+    .replace(/[’ʼ`]/g, '\'')
+    .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D•▪▫◦●○◆◇▶►➤➔➜➝➞➡]/gu, ' ')
+    .trim();
+
+  if (!remainingText) return result;
+
+  // 2. Detect explicit shipping method hint
+  if (/укр\s*пошт[аиуеі]?|(?<![а-яіїєґё])уп(?![а-яіїєґё])/i.test(remainingText)) {
+    result.shippingMethod = 'ukrposhta';
+  } else if (/самовив[іи]з/i.test(remainingText)) {
+    result.shippingMethod = 'pickup';
+  } else if (/нова\s*пошта|новою\s*поштою|нової\s*пошти|новая\s*почта|(?<![а-яіїєґё])нп(?![а-яіїєґё])|поштомат|почтомат/i.test(remainingText)) {
+    result.shippingMethod = 'nova_poshta';
+  }
+
+  // 3. Extract Ukrainian phone number
+  const phoneRegex = /(?:(?:тел(?:ефон)?|т\.|моб(?:\.?|ільний)?|номер(?:\s+телефону)?|контакт)\s*[:.\-]?\s*)?(?:(?<!\d)(?:\+?38|8)?[\s\-()]*0\d{2}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}(?!\d))/i;
+  let phoneMatch = phoneRegex.exec(remainingText);
+  if (!phoneMatch) {
+    phoneMatch = /(?<!\d)([3-9]\d{8})(?!\d)/.exec(remainingText);
+  }
 
   if (phoneMatch) {
     const digits = phoneMatch[0].replace(/\D/g, '');
     if (digits.length === 10 && digits.startsWith('0')) {
       result.phone = `+38${digits}`;
+    } else if (digits.length === 11 && digits.startsWith('80')) {
+      result.phone = `+3${digits}`;
     } else if (digits.length === 12 && digits.startsWith('380')) {
       result.phone = `+${digits}`;
     } else if (digits.length === 9) {
@@ -85,88 +426,220 @@ export function parseSmartShippingText(rawText) {
     } else {
       result.phone = phoneMatch[0].trim();
     }
-    remainingText = remainingText.replace(phoneMatch[0], ' | ');
+    remainingText = remainingText.replace(phoneMatch[0], '\n');
   }
 
-  // 2. Extract warehouse / postomat number
-  const whRegex = /(?:відділення|відд\.?|від\b|нп|нова\s*пошта|поштомат|почтомат|отделение|отд\.?|№|#)\s*(?:№|#)?\s*(\d{1,5})/i;
-  const whMatch = whRegex.exec(remainingText);
+  // 4. Extract warehouse / postomat / Ukrposhta index
+  const whPatternA = /(?<![а-яіїєґё])(?:відділення|відд\.?(?![а-яіїєґё])|від\.?(?![а-яіїєґё])|отделение|отд\.?(?![а-яіїєґё])|поштомат|почтомат|пункт\s+видачі|нова\s*пошта|новою\s*поштою|новая\s*почта|нп(?![а-яіїєґё]))\s*(?:нп(?![а-яіїєґё])|нової\s*пошти|№|#|:|\-|\.)*\s*(?:№|#|:)?\s*(\d{1,6}(?:\/\d{1,3})?)(?:\s*\([^)\n]{1,40}\))?/i;
+  const whPatternB = /(?<!\d)(?:№|#)?\s*(\d{1,6}(?:\/\d{1,3})?)\s*(?:-\s*[еє]\s*)?(?:відділення|відд\.?(?![а-яіїєґё])|отделение|отд\.?(?![а-яіїєґё])|поштомат|почтомат|нп(?![а-яіїєґё]))(?:\s*\([^)\n]{1,40}\))?/i;
+  const whPatternC = /(?:№|#)\s*(\d{1,6}(?:\/\d{1,3})?)(?:\s*\([^)\n]{1,40}\))?/;
+
+  let whMatch = whPatternA.exec(remainingText) || whPatternB.exec(remainingText) || whPatternC.exec(remainingText);
+  if (!whMatch && result.shippingMethod === 'ukrposhta') {
+    whMatch = /(?<!\d)(\d{5})(?!\d)/.exec(remainingText);
+  }
+
   if (whMatch) {
-    const isPostomat = /поштомат|почтомат/i.test(whMatch[0]);
-    result.warehouseNumber = whMatch[1];
-    result.rawWarehouseHint = isPostomat ? `Поштомат №${whMatch[1]}` : `Відділення №${whMatch[1]}`;
-    remainingText = remainingText.replace(whMatch[0], ' | ');
-  } else {
-    // Check if there is a standalone number at the end like "Київ 25"
-    const trailingNumMatch = /(?:№|#)\s*(\d{1,5})/.exec(remainingText);
-    if (trailingNumMatch) {
-      result.warehouseNumber = trailingNumMatch[1];
-      result.rawWarehouseHint = `№${trailingNumMatch[1]}`;
-      remainingText = remainingText.replace(trailingNumMatch[0], ' | ');
+    const matchedStr = whMatch[0];
+    const num = whMatch[1];
+    const isPostomat = /поштомат|почтомат/i.test(matchedStr);
+    result.isPostomat = isPostomat;
+    result.warehouseNumber = num;
+    result.rawWarehouseHint = result.shippingMethod === 'ukrposhta' && !isPostomat
+      ? num
+      : (isPostomat ? `Поштомат №${num}` : `Відділення №${num}`);
+    if (!result.shippingMethod && isPostomat) {
+      result.shippingMethod = 'nova_poshta';
     }
+    remainingText = remainingText.replace(matchedStr, '\n');
   }
 
-  // 3. Split remaining text into segments by newlines, commas, semicolons, or pipes
-  const segments = remainingText
-    .split(/[\n,;|\t]+/)
-    .map(s => s.replace(/\s+/g, ' ').trim())
-    .filter(s => s.length > 1);
+  // 5. Extract and strip oblast & district phrases
+  const oblastBeforeRegex = /([А-ЯІЇЄҐЁа-яіїєґё'\-]+(?:ська|цька|зька|ская|цкая))\s+(?:обл\.?|область)(?![а-яіїєґё])/i;
+  const oblastAfterRegex = /(?<![а-яіїєґё])(?:обл\.?|область)\s*[:.\-]?\s*([А-ЯІЇЄҐЁа-яіїєґё'\-]+)(?![а-яіїєґё])/i;
+  const oblastMatch = oblastBeforeRegex.exec(remainingText) || oblastAfterRegex.exec(remainingText);
+  if (oblastMatch) {
+    result.regionHint = titleCaseWord(oblastMatch[1]);
+    remainingText = remainingText.replace(oblastMatch[0], '\n');
+  }
+  remainingText = remainingText
+    .replace(/[А-ЯІЇЄҐЁа-яіїєґё'\-]+\s+(?:р-н\.?|район)(?![а-яіїєґё])/gi, '\n')
+    .replace(/(?<![а-яіїєґё])(?:р-н\.?|район)\s*[:.\-]?\s*[А-ЯІЇЄҐЁа-яіїєґё'\-]+(?![а-яіїєґё])/gi, '\n');
 
-  // Identify city vs name
-  let cityFound = '';
-  let nameFound = '';
+  // 6. Split into clean segments
+  const rawSegments = remainingText
+    .split(/[\n,;\t|]+/)
+    .map((s) =>
+      s
+        .replace(/^[\s\-–—:;,()\[\]"'«»]+|[\s\-–—:;,()\[\]"'«»]+$/g, '')
+        .replace(/\.+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((s) => s.length > 1);
 
-  for (const seg of segments) {
-    const cleanSeg = seg
-      .replace(/^(м\.|місто|г\.|город|смт\.?|с\.|село|нп|нова пошта|доставка)\s+/i, '')
-      .trim();
+  const explicitCities = [];
+  const knownCities = [];
+  const fallbackCities = [];
+  let explicitName = '';
+  const unlabeledSegments = [];
 
-    // Explicit city prefix
-    if (/^(м\.|місто|г\.|город|смт\.?|с\.|село)\s+/i.test(seg) && !cityFound) {
-      cityFound = cleanSeg.split(/\s+(?:від|нп|пошт|вул)/i)[0].trim();
+  const pushUniqueCity = (arr, cityVal) => {
+    const clean = String(cityVal || '').trim();
+    if (!clean || isNoiseSegment(clean)) return;
+    const normalized = lookupKnownCity(clean) || titleCasePhrase(clean);
+    if (!arr.some((c) => c.toLowerCase() === normalized.toLowerCase())) {
+      arr.push(normalized);
+    }
+  };
+
+  for (const rawSeg of rawSegments) {
+    if (isStreetSegment(rawSeg) || isNoiseSegment(rawSeg)) continue;
+
+    const seg = stripLeadingServicePrefix(rawSeg);
+    if (!seg || isStreetSegment(seg) || isNoiseSegment(seg)) continue;
+
+    // Explicit recipient label: "Отримувач: Сидоренко Марина"
+    const recipientMatch = /^(?:отримувач|одержувач|получатель|піб|фіо|клієнт|ім'я|прізвище|кому)\s*(?:[:.\-]+\s*|\s+)(.+)$/i.exec(seg);
+    if (recipientMatch) {
+      const candidateName = recipientMatch[1].trim();
+      if (candidateName && !/\d/.test(candidateName) && !isNoiseSegment(candidateName)) {
+        explicitName = candidateName;
+      }
       continue;
     }
 
-    const words = cleanSeg.split(' ').filter(Boolean);
-    // Typical Ukrainian full name is 2 or 3 capitalized words without numbers
-    const looksLikeName =
-      words.length >= 2 &&
-      words.length <= 3 &&
-      !/\d/.test(cleanSeg) &&
-      !/відділення|поштомат|пошта|вул\.|вулиця|область|р-н|район/i.test(cleanSeg);
+    // Explicit city prefix: "Місто Київ", "м.Київ", "с. Бородянка", "смт. Софіївська Борщагівка"
+    const cityPrefixMatch = /^(?:м\.|місто|г\.|город|смт\.?|с\.|село|населений\s+пункт|н\.п\.?)\s*[:.\-]?\s*(.+)$/i.exec(seg);
+    if (cityPrefixMatch) {
+      const tail = cityPrefixMatch[1].trim();
+      if (tail && !isNoiseSegment(tail)) {
+        const words = tail.split(' ').filter(Boolean);
+        const knownTwo = words.length >= 2 ? lookupKnownCity(`${words[0]} ${words[1]}`) : '';
+        const knownOne = words.length >= 1 ? lookupKnownCity(words[0]) : '';
 
-    if (!nameFound && looksLikeName) {
-      nameFound = cleanSeg;
-    } else if (!cityFound && words.length >= 1 && words.length <= 3 && !/\d/.test(cleanSeg)) {
-      cityFound = cleanSeg;
-    } else if (!cityFound && /\d/.test(cleanSeg) && !result.warehouseNumber) {
-      // Might be "Київ 25" in a single segment
-      const cityAndNum = /^([А-ЯІЇЄҐа-яіїєґ'\-\s]+?)\s+(\d{1,5})$/.exec(cleanSeg);
-      if (cityAndNum) {
-        cityFound = cityAndNum[1].trim();
-        result.warehouseNumber = cityAndNum[2];
-        result.rawWarehouseHint = `№${cityAndNum[2]}`;
+        if (knownTwo) {
+          pushUniqueCity(explicitCities, knownTwo);
+          const rest = words.slice(2).join(' ').trim();
+          if (rest && !isNoiseSegment(rest) && !isStreetSegment(rest)) {
+            unlabeledSegments.push(rest);
+          }
+        } else if (knownOne && words.length >= 2) {
+          pushUniqueCity(explicitCities, knownOne);
+          const rest = words.slice(1).join(' ').trim();
+          if (rest && !isNoiseSegment(rest) && !isStreetSegment(rest)) {
+            unlabeledSegments.push(rest);
+          }
+        } else {
+          const cleanTail = tail.split(/\s+(?:від|нп|пошт|вул)/i)[0].trim();
+          if (cleanTail && !/\d/.test(cleanTail)) {
+            pushUniqueCity(explicitCities, cleanTail);
+          }
+        }
+      }
+      continue;
+    }
+
+    // Direct match against known Ukrainian cities dictionary
+    const directKnown = lookupKnownCity(seg);
+    if (directKnown) {
+      pushUniqueCity(knownCities, directKnown);
+      continue;
+    }
+
+    // "<City> <1-5 digits>" e.g. "Біла Церква 4" or "Київ 25"
+    const cityAndNumMatch = /^([А-ЯІЇЄҐЁа-яіїєґё'\-\s]{2,35}?)\s+(\d{1,5})$/.exec(seg);
+    if (cityAndNumMatch && !result.warehouseNumber) {
+      const cityPart = cityAndNumMatch[1].trim();
+      const numPart = cityAndNumMatch[2];
+      const knownPart = lookupKnownCity(cityPart);
+      if (knownPart || cityPart.split(' ').length <= 2) {
+        pushUniqueCity(knownPart ? knownCities : fallbackCities, knownPart || cityPart);
+        result.warehouseNumber = numPart;
+        result.rawWarehouseHint = result.shippingMethod === 'ukrposhta' ? numPart : `Відділення №${numPart}`;
+        continue;
+      }
+    }
+
+    // Segment with 3-4 words starting or ending with a known UA city (e.g. "Київ Іваницька Людмила")
+    const segWords = seg.split(' ').filter(Boolean);
+    if (segWords.length >= 3 && segWords.length <= 5 && !/\d/.test(seg)) {
+      const start2 = lookupKnownCity(`${segWords[0]} ${segWords[1]}`);
+      const start1 = lookupKnownCity(segWords[0]);
+      const end2 = lookupKnownCity(`${segWords[segWords.length - 2]} ${segWords[segWords.length - 1]}`);
+      const end1 = lookupKnownCity(segWords[segWords.length - 1]);
+
+      if (start2 && segWords.length >= 4) {
+        pushUniqueCity(knownCities, start2);
+        unlabeledSegments.push(segWords.slice(2).join(' '));
+        continue;
+      }
+      if (start1 && segWords.length >= 3) {
+        pushUniqueCity(knownCities, start1);
+        unlabeledSegments.push(segWords.slice(1).join(' '));
+        continue;
+      }
+      if (end2 && segWords.length >= 4) {
+        pushUniqueCity(knownCities, end2);
+        unlabeledSegments.push(segWords.slice(0, -2).join(' '));
+        continue;
+      }
+      if (end1 && segWords.length >= 3) {
+        pushUniqueCity(knownCities, end1);
+        unlabeledSegments.push(segWords.slice(0, -1).join(' '));
+        continue;
+      }
+    }
+
+    unlabeledSegments.push(seg);
+  }
+
+  // 7. Resolve recipient name vs fallback city from unlabeled segments
+  let strongNameCandidate = '';
+  let fallbackNameCandidate = '';
+
+  for (const seg of unlabeledSegments) {
+    if (/\d/.test(seg) || isNoiseSegment(seg) || isStreetSegment(seg)) continue;
+    const words = seg.split(' ').filter(Boolean);
+    const hasLetterWords = words.every((w) => /^[А-ЯІЇЄҐЁа-яіїєґёA-Za-z'\-]+$/.test(w));
+    if (!hasLetterWords) continue;
+
+    if (words.length >= 2 && words.length <= 3) {
+      const hasNameSignal = words.some((w) => isKnownFirstName(w) || isPatronymic(w) || looksLikeSurname(w));
+      if (hasNameSignal && !strongNameCandidate) {
+        strongNameCandidate = seg;
+      } else if (!fallbackNameCandidate) {
+        fallbackNameCandidate = seg;
       }
     }
   }
 
-  if (nameFound) {
-    const nameParts = nameFound.split(' ').filter(Boolean);
-    if (nameParts.length === 2) {
-      result.firstName = nameParts[0];
-      result.lastName = nameParts[1];
-    } else if (nameParts.length >= 3) {
-      // Usually Last First Patronymic or First Last
-      result.lastName = nameParts[0];
-      result.firstName = nameParts.slice(1).join(' ');
-    } else {
-      result.firstName = nameFound;
+  const nameFound = explicitName || strongNameCandidate || fallbackNameCandidate;
+
+  for (const seg of unlabeledSegments) {
+    if (seg === nameFound || /\d/.test(seg) || isNoiseSegment(seg) || isStreetSegment(seg)) continue;
+    const words = seg.split(' ').filter(Boolean);
+    if (words.length >= 1 && words.length <= 2) {
+      pushUniqueCity(fallbackCities, seg);
     }
   }
 
-  if (cityFound) {
-    result.cityQuery = cityFound;
+  // 8. Finalize name & ranked city candidates
+  if (nameFound) {
+    const splitName = splitUkrainianFullName(nameFound);
+    result.firstName = splitName.firstName;
+    result.lastName = splitName.lastName;
   }
+
+  const allCities = [];
+  [...explicitCities, ...knownCities, ...fallbackCities].forEach((city) => {
+    if (!allCities.some((c) => c.toLowerCase() === city.toLowerCase())) {
+      allCities.push(city);
+    }
+  });
+
+  result.cityCandidates = allCities;
+  result.cityQuery = allCities[0] || '';
 
   return result;
 }
