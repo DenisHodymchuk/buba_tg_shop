@@ -5,12 +5,14 @@ import { supabase } from '@/lib/supabase';
 import { novaPoshta } from '@/lib/novaposhta';
 import OrderKanbanBoard from '@/components/OrderKanbanBoard';
 import LabelPrintModal from '@/components/LabelPrintModal';
+import SaleTemplatesMenu from '@/components/SaleTemplatesMenu';
 import { 
   Coins, Search, Plus, Trash2, ShoppingBag, 
   Edit3, X, ChevronDown, ChevronUp, 
   CheckCircle2, Loader2, Filter, 
   Clock, ClipboardList, Printer, Truck, Send, XCircle, Sparkles, Copy,
-  LayoutGrid, List, Palette, Star, ClipboardPaste, UserCheck, Check, Calendar, SlidersHorizontal, Package, RotateCcw
+  LayoutGrid, List, Palette, Star, ClipboardPaste, UserCheck, Check, Calendar, SlidersHorizontal, Package, RotateCcw,
+  Bookmark, BookmarkPlus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -22,6 +24,19 @@ import {
   getOrderUnpaidAmount
 } from '@/lib/orderHelpers';
 import { loadWarehouseData, applyOrderConsumablesDiff } from '@/lib/warehouseStore';
+import {
+  EMPTY_SALE_FORM,
+  TEMPLATE_SECTION_META,
+  DEFAULT_TEMPLATE_SECTIONS,
+  inferTemplateSections,
+  suggestTemplateName,
+  normalizeTemplateItems,
+  normalizeTemplateConsumables,
+  buildSaleTemplate,
+  applyTemplateToFormData,
+  loadSaleTemplates,
+  saveSaleTemplates
+} from '@/lib/saleTemplatesStore';
 import DeadlineMiniPicker from '@/components/DeadlineMiniPicker';
 import { formatShortDateUa, getTodayKey, DONE_OR_SHIPPED_STATUSES } from '@/lib/calendarHelpers';
 
@@ -416,30 +431,23 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
 
   // Form state
   const [editingSale, setEditingSale] = useState(null);
-  const [formData, setFormData] = useState({
-    source: 'instagram',
-    shipping_method: 'nova_poshta',
-    firstName: '',
-    lastName: '',
-    phone: '',
-    city: '',
-    cityRef: '',
-    warehouse: '',
-    total: '',
-    payment_status: 'pending',
-    status: 'new',
-    items: [],
-    consumables: [],
-    is_cod: false,
-    prepayment_amount: '',
-    cod_amount: '',
-    notes: '',
-    is_priority: false,
-    due_date: '',
-    due_days: 1,
-    sold_via_ad: false,
-    attributed_ad_id: ''
-  });
+  const [formData, setFormData] = useState({ ...EMPTY_SALE_FORM });
+
+  // Sale templates state
+  const [saleTemplates, setSaleTemplates] = useState([]);
+  const [activeTemplateId, setActiveTemplateId] = useState(null);
+  const [templateEditorMode, setTemplateEditorMode] = useState(null); // null | 'create' | templateId
+  const [templateNameInput, setTemplateNameInput] = useState('');
+  const [templateSections, setTemplateSections] = useState({ ...DEFAULT_TEMPLATE_SECTIONS });
+  const [showSaveTemplatePanel, setShowSaveTemplatePanel] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const touchedTemplateSectionsRef = React.useRef(new Set());
+  const smartPasteInputRef = React.useRef(null);
+
+  const activeTemplate = useMemo(
+    () => saleTemplates.find(t => t.id === activeTemplateId) || null,
+    [saleTemplates, activeTemplateId]
+  );
 
   const [itemTab, setItemTab] = useState('catalog');
   const [newItem, setNewItem] = useState({ name: '', quantity: 1, price: '', colors: [], item_note: '' });
@@ -499,6 +507,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     fetchProducts();
     fetchAds();
     loadWarehouseData(supabase).then(res => setWarehouseItems(res.items || []));
+    loadSaleTemplates(supabase).then(list => setSaleTemplates(list));
 
     const onWhUpdated = (e) => {
       if (e.detail && Array.isArray(e.detail.items)) {
@@ -508,6 +517,51 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     window.addEventListener('buba_warehouse_updated', onWhUpdated);
     return () => window.removeEventListener('buba_warehouse_updated', onWhUpdated);
   }, []);
+
+  // Auto-sync sections when user fills fields in template editor mode (unless manually toggled)
+  useEffect(() => {
+    if (!templateEditorMode) return;
+    const touched = touchedTemplateSectionsRef.current;
+    const hasItems = (formData.items || []).length > 0 || Boolean(String(formData.total || '').trim());
+    const hasConsumables = Array.isArray(formData.consumables) && formData.consumables.length > 0;
+    const hasStage = Boolean(
+      (formData.status && formData.status !== 'new') ||
+      String(formData.notes || '').trim() ||
+      formData.is_priority
+    );
+    const hasAd = Boolean(formData.sold_via_ad);
+
+    setTemplateSections(prev => {
+      let changed = false;
+      const next = { ...prev };
+      if (!touched.has('items') && hasItems && !next.items) {
+        next.items = true;
+        changed = true;
+      }
+      if (!touched.has('consumables') && hasConsumables && !next.consumables) {
+        next.consumables = true;
+        changed = true;
+      }
+      if (!touched.has('stage') && hasStage && !next.stage) {
+        next.stage = true;
+        changed = true;
+      }
+      if (!touched.has('ad') && hasAd && !next.ad) {
+        next.ad = true;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [
+    templateEditorMode,
+    formData.items,
+    formData.total,
+    formData.consumables,
+    formData.status,
+    formData.notes,
+    formData.is_priority,
+    formData.sold_via_ad
+  ]);
 
   // Auto-sync Nova Poshta TTN statuses on load and every 5 minutes
   useEffect(() => {
@@ -1265,6 +1319,13 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (templateEditorMode) {
+      await handleSaveTemplate({
+        updateExistingId: templateEditorMode !== 'create' ? templateEditorMode : null
+      });
+      return;
+    }
+
     if (formData.items.length === 0 && !formData.total) {
       showToast('Додайте хоча б один товар або введіть загальну суму', 'error');
       return;
@@ -1396,6 +1457,9 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     let cityRefVal = details.cityRef || '';
 
     setEditingSale(sale);
+    setTemplateEditorMode(null);
+    setActiveTemplateId(null);
+    setShowSaveTemplatePanel(false);
     setFormData({
       source: sale.source || 'instagram',
       shipping_method: sale.shipping_method || (cityVal === 'Самовивіз' ? 'pickup' : 'nova_poshta'),
@@ -1462,6 +1526,9 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     const lastName = details.lastName || details.last_name || sale.customers?.last_name || '';
 
     setEditingSale(null);
+    setTemplateEditorMode(null);
+    setActiveTemplateId(null);
+    setShowSaveTemplatePanel(false);
     setFormData({
       source: sale.source || 'instagram',
       shipping_method: sale.shipping_method || 'nova_poshta',
@@ -1519,31 +1586,17 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
 
   const resetForm = (initialStatus = 'new') => {
     setFormData({
-      source: 'instagram',
-      shipping_method: 'nova_poshta',
-      firstName: '',
-      lastName: '',
-      phone: '',
-      city: '',
-      cityRef: '',
-      warehouse: '',
-      total: '',
-      payment_status: 'pending',
-      status: initialStatus || 'new',
-      items: [],
-      consumables: [],
-      is_cod: false,
-      prepayment_amount: '',
-      cod_amount: '',
-      notes: '',
-      is_priority: false,
-      due_date: '',
-      due_days: 1,
-      sold_via_ad: false,
-      attributed_ad_id: ''
+      ...EMPTY_SALE_FORM,
+      status: initialStatus || 'new'
     });
     setNewItem({ name: '', quantity: 1, price: '', colors: [], item_note: '' });
     setEditingSale(null);
+    setActiveTemplateId(null);
+    setTemplateEditorMode(null);
+    setShowSaveTemplatePanel(false);
+    setTemplateNameInput('');
+    setTemplateSections({ ...DEFAULT_TEMPLATE_SECTIONS });
+    touchedTemplateSectionsRef.current = new Set();
     setItemTab('catalog');
     setCatalogSearchQuery('');
     setCatalogDropdownOpen(false);
@@ -1558,6 +1611,197 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     setNpWarehouseQuery('');
     setNpWarehouses([]);
     setNpShowWarehouses(false);
+  };
+
+  const closeSaleModal = () => {
+    setShowAddForm(false);
+    setTemplateEditorMode(null);
+    setShowSaveTemplatePanel(false);
+  };
+
+  const toggleTemplateSection = (key) => {
+    touchedTemplateSectionsRef.current.add(key);
+    setTemplateSections(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleOpenCreateTemplate = () => {
+    resetForm();
+    setTemplateEditorMode('create');
+    setTemplateNameInput('');
+    setTemplateSections({ ...DEFAULT_TEMPLATE_SECTIONS });
+    touchedTemplateSectionsRef.current = new Set();
+    setShowAddForm(true);
+  };
+
+  const handleOpenEditTemplate = (tpl) => {
+    if (!tpl) return;
+    resetForm();
+    const applied = applyTemplateToFormData(EMPTY_SALE_FORM, tpl, { resetFirst: true });
+    setFormData(applied.formData);
+    setNpCityQuery(applied.npCityQuery);
+    setNpWarehouseQuery(applied.npWarehouseQuery);
+    setTemplateEditorMode(tpl.id);
+    setTemplateNameInput(tpl.name || '');
+    setTemplateSections({ ...DEFAULT_TEMPLATE_SECTIONS, ...(tpl.sections || {}) });
+    touchedTemplateSectionsRef.current = new Set(TEMPLATE_SECTION_META.map(s => s.key));
+    setShowAddForm(true);
+  };
+
+  const handleOpenSaleFromTemplate = (tpl) => {
+    if (!tpl) return;
+    resetForm();
+    const applied = applyTemplateToFormData(EMPTY_SALE_FORM, tpl, { resetFirst: true });
+    setFormData(applied.formData);
+    setNpCityQuery(applied.npCityQuery);
+    setNpWarehouseQuery(applied.npWarehouseQuery);
+    setActiveTemplateId(tpl.id);
+    setTemplateEditorMode(null);
+    setShowAddForm(true);
+
+    if (!isMobile && applied.missingRecipient) {
+      setTimeout(() => {
+        smartPasteInputRef.current?.focus();
+      }, 180);
+    }
+
+    showToast(
+      applied.missingRecipient
+        ? `Шаблон «${tpl.name}» застосовано — заповніть дані отримувача`
+        : `Шаблон «${tpl.name}» застосовано`,
+      applied.missingRecipient ? 'info' : 'success'
+    );
+  };
+
+  const handleApplyTemplateInModal = (tpl) => {
+    if (!tpl) return;
+    const applied = applyTemplateToFormData(formData, tpl, {
+      resetFirst: false,
+      currentCityQuery: npCityQuery,
+      currentWarehouseQuery: npWarehouseQuery
+    });
+    setFormData(applied.formData);
+    setNpCityQuery(applied.npCityQuery);
+    setNpWarehouseQuery(applied.npWarehouseQuery);
+    setActiveTemplateId(tpl.id);
+    setShowSaveTemplatePanel(false);
+    showToast(`Шаблон «${tpl.name}» застосовано`);
+  };
+
+  const handleSaveOrderAsTemplate = (sale) => {
+    if (!sale) return;
+
+    let details = sale.shipping_details;
+    if (typeof details === 'string') {
+      try { details = JSON.parse(details); } catch (_) { details = {}; }
+    }
+    details = details || {};
+
+    let rawItems = details.items || sale.items || [];
+    if (typeof rawItems === 'string') {
+      try { rawItems = JSON.parse(rawItems); } catch (_) { rawItems = []; }
+    }
+    if (!Array.isArray(rawItems)) rawItems = [];
+
+    const shippingMethod = sale.shipping_method || (details.city === 'Самовивіз' ? 'pickup' : 'nova_poshta');
+    const prefilled = {
+      ...EMPTY_SALE_FORM,
+      source: sale.source || 'instagram',
+      shipping_method: shippingMethod,
+      city: shippingMethod === 'pickup' ? 'Самовивіз' : '',
+      total: sale.total ? String(sale.total) : '',
+      payment_status: sale.payment_status || 'pending',
+      status: sale.status || 'new',
+      items: normalizeTemplateItems(rawItems),
+      consumables: Array.isArray(details.consumables) ? normalizeTemplateConsumables(details.consumables) : [],
+      is_cod: Boolean(details.is_cod),
+      prepayment_amount: details.prepayment_amount ? String(details.prepayment_amount) : '',
+      cod_amount: details.cod_amount ? String(details.cod_amount) : '',
+      notes: details.notes || '',
+      is_priority: Boolean(details.is_priority),
+      sold_via_ad: Boolean(details.sold_via_ad),
+      attributed_ad_id: details.attributed_ad_id || ''
+    };
+
+    resetForm();
+    setFormData(prefilled);
+    setNpCityQuery(shippingMethod === 'pickup' ? 'Самовивіз' : '');
+    setNpWarehouseQuery('');
+    setTemplateEditorMode('create');
+    setTemplateSections(inferTemplateSections(prefilled));
+    setTemplateNameInput(suggestTemplateName(prefilled, CHANNELS));
+    touchedTemplateSectionsRef.current = new Set();
+    setShowAddForm(true);
+  };
+
+  const handleOpenInlineSaveTemplate = () => {
+    const inferred = inferTemplateSections(formData);
+    setTemplateSections(inferred);
+    setTemplateNameInput(activeTemplate?.name || suggestTemplateName(formData, CHANNELS));
+    touchedTemplateSectionsRef.current = new Set();
+    setShowSaveTemplatePanel(true);
+  };
+
+  const handleSaveTemplate = async ({ updateExistingId = null } = {}) => {
+    const effectiveSections = { ...templateSections };
+    const hasAnyItems = (formData.items || []).length > 0 || Boolean(String(formData.total || '').trim());
+    if (effectiveSections.items && !hasAnyItems) {
+      effectiveSections.items = false;
+    }
+
+    if (!Object.values(effectiveSections).some(Boolean)) {
+      showToast('Оберіть хоча б один блок для збереження в шаблон', 'error');
+      return;
+    }
+
+    const resolvedName = (templateNameInput || '').trim() || suggestTemplateName(formData, CHANNELS);
+    if (!resolvedName) {
+      showToast('Введіть назву шаблону', 'error');
+      return;
+    }
+
+    const targetId = updateExistingId || (templateEditorMode && templateEditorMode !== 'create' ? templateEditorMode : null);
+    const existingTpl = targetId ? saleTemplates.find(t => t.id === targetId) : null;
+
+    const nextTpl = buildSaleTemplate({
+      id: existingTpl?.id,
+      name: resolvedName,
+      formData,
+      sections: effectiveSections,
+      existingCreatedAt: existingTpl?.created_at
+    });
+
+    const nextList = existingTpl
+      ? saleTemplates.map(t => (t.id === existingTpl.id ? nextTpl : t))
+      : [nextTpl, ...saleTemplates];
+
+    setSavingTemplate(true);
+    setSaleTemplates(nextList);
+    const { ok } = await saveSaleTemplates(supabase, nextList);
+    setSavingTemplate(false);
+
+    if (!ok) {
+      showToast('Шаблон збережено локально (помилка синхронізації з базою)', 'error');
+    } else {
+      showToast(existingTpl ? `Шаблон «${nextTpl.name}» оновлено` : `Шаблон «${nextTpl.name}» збережено`);
+    }
+
+    if (templateEditorMode) {
+      setShowAddForm(false);
+      resetForm();
+    } else {
+      setActiveTemplateId(nextTpl.id);
+      setShowSaveTemplatePanel(false);
+    }
+  };
+
+  const handleDeleteSaleTemplate = async (tpl) => {
+    if (!tpl) return;
+    if (!confirm(`Видалити шаблон «${tpl.name}»?`)) return;
+    const nextList = saleTemplates.filter(t => t.id !== tpl.id);
+    setSaleTemplates(nextList);
+    if (activeTemplateId === tpl.id) setActiveTemplateId(null);
+    await saveSaleTemplates(supabase, nextList);
+    showToast('Шаблон видалено', 'info');
   };
 
   const handleQuickFill = () => {
@@ -1663,15 +1907,63 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
     }));
   };
 
+  const needsRecipientFill = !templateEditorMode
+    && Boolean(activeTemplateId)
+    && formData.shipping_method !== 'pickup'
+    && !String(formData.phone || '').trim()
+    && !String(formData.firstName || '').trim();
+
+  const selectedTemplateSectionsCount = useMemo(() => {
+    const hasItemsOrTotal = (formData.items || []).length > 0 || Boolean(String(formData.total || '').trim());
+    return TEMPLATE_SECTION_META.filter(({ key }) => (
+      templateSections[key] && (key !== 'items' || hasItemsOrTotal)
+    )).length;
+  }, [templateSections, formData.items, formData.total]);
+
+  const renderTemplateSectionPills = (prefixLabel) => (
+    <div
+      className="hide-scrollbar"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 5,
+        flexWrap: 'nowrap',
+        overflowX: 'auto',
+        paddingBottom: 1
+      }}
+    >
+      <span style={{ fontSize: 11, color: 'var(--color-muted)', fontWeight: 500, whiteSpace: 'nowrap', flexShrink: 0 }}>
+        {prefixLabel}
+      </span>
+      {TEMPLATE_SECTION_META.map(({ key, label }) => {
+        const enabled = Boolean(templateSections[key]);
+        const isRecipient = key === 'recipient';
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => toggleTemplateSection(key)}
+            className={`dusk-facet-pill ${enabled ? (isRecipient ? 'active-apricot' : 'active') : ''}`}
+            style={{ padding: '3px 9px', fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}
+            title={isRecipient ? 'Увімкніть лише якщо потрібно підставляти конкретного отримувача та адресу' : undefined}
+          >
+            {enabled && <Check size={10} />}
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 8 : 12, width: '100%', height: isMobile ? 'auto' : 'calc(100vh - 94px)', overflow: isMobile ? 'visible' : 'hidden', paddingBottom: isMobile ? 78 : 0 }}>
       
       {/* Dusk Command & Filter Panel */}
-      <div className="dusk-glass" style={{ padding: isMobile ? '10px 12px' : '14px 20px', display: 'flex', flexDirection: 'column', gap: isMobile ? 8 : 12, flexShrink: 0 }}>
+      <div className="dusk-glass" style={{ position: 'relative', zIndex: 30, padding: isMobile ? '10px 12px' : '14px 20px', display: 'flex', flexDirection: 'column', gap: isMobile ? 8 : 12, flexShrink: 0 }}>
         
         {/* Top Row: Title + Search + Period + View Switcher + Primary Action */}
         <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', gap: isMobile ? 8 : 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <div>
               <h1 style={{ fontSize: isMobile ? 17 : 22, fontWeight: 500, color: 'var(--color-ink)', margin: 0, letterSpacing: '-0.022em', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span>Реєстр замовлень</span>
@@ -1682,14 +1974,25 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
             </div>
 
             {isMobile && (
-              <button 
-                type="button"
-                onClick={() => { resetForm(); setShowAddForm(true); }}
-                className="dusk-btn-primary"
-                style={{ minHeight: 32, padding: '0 11px', fontSize: 12 }}
-              >
-                <Plus size={14} /> Новий продаж
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <SaleTemplatesMenu
+                  templates={saleTemplates}
+                  channels={CHANNELS}
+                  isMobile={true}
+                  onSelectTemplate={handleOpenSaleFromTemplate}
+                  onCreateTemplate={handleOpenCreateTemplate}
+                  onEditTemplate={handleOpenEditTemplate}
+                  onDeleteTemplate={handleDeleteSaleTemplate}
+                />
+                <button 
+                  type="button"
+                  onClick={() => { resetForm(); setShowAddForm(true); }}
+                  className="dusk-btn-primary"
+                  style={{ minHeight: 32, padding: '0 11px', fontSize: 12, whiteSpace: 'nowrap' }}
+                >
+                  <Plus size={14} /> Новий продаж
+                </button>
+              </div>
             )}
           </div>
 
@@ -1798,14 +2101,25 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
             </div>
 
             {!isMobile && (
-              <button 
-                type="button"
-                onClick={() => { resetForm(); setShowAddForm(true); }}
-                className="dusk-btn-primary"
-                style={{ minHeight: 36, padding: '0 16px', flexShrink: 0 }}
-              >
-                <Plus size={15} /> Новий продаж
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                <SaleTemplatesMenu
+                  templates={saleTemplates}
+                  channels={CHANNELS}
+                  isMobile={false}
+                  onSelectTemplate={handleOpenSaleFromTemplate}
+                  onCreateTemplate={handleOpenCreateTemplate}
+                  onEditTemplate={handleOpenEditTemplate}
+                  onDeleteTemplate={handleDeleteSaleTemplate}
+                />
+                <button 
+                  type="button"
+                  onClick={() => { resetForm(); setShowAddForm(true); }}
+                  className="dusk-btn-primary"
+                  style={{ minHeight: 36, padding: '0 16px', flexShrink: 0 }}
+                >
+                  <Plus size={15} /> Новий продаж
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -2134,6 +2448,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
             onEditSale={handleEdit}
             onDeleteSale={handleDelete}
             onDuplicateSale={handleDuplicate}
+            onSaveAsTemplate={handleSaveOrderAsTemplate}
             onPrintLabel={setPrintLabelOrder}
             onAddSaleInStatus={(colStatus) => {
               resetForm();
@@ -2321,6 +2636,13 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                               style={{ flex: 1 }}
                             >
                               <Copy size={14} /> Дублювати
+                            </button>
+                            <button 
+                              onClick={() => handleSaveOrderAsTemplate(sale)}
+                              className="dusk-btn-ghost"
+                              title="Зберегти як шаблон продажу"
+                            >
+                              <BookmarkPlus size={14} />
                             </button>
                             <button 
                               onClick={() => handleDelete(sale.id)}
@@ -2606,6 +2928,15 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                               </button>
                               <button 
                                 type="button"
+                                onClick={() => handleSaveOrderAsTemplate(sale)}
+                                title="Зберегти як шаблон"
+                                className="dusk-btn-ghost"
+                                style={{ minHeight: 30, padding: '0 8px', borderRadius: 8 }}
+                              >
+                                <BookmarkPlus size={13} />
+                              </button>
+                              <button 
+                                type="button"
                                 onClick={() => handleDelete(sale.id)}
                                 title="Видалити"
                                 className="dusk-btn-ghost"
@@ -2631,7 +2962,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
         <AnimatePresence>
           {showAddForm && (
             <div 
-              onClick={() => setShowAddForm(false)}
+              onClick={closeSaleModal}
               className={`dusk-admin-scope ${document.querySelector('.dusk-admin-scope')?.classList.contains('dusk-light-theme') ? 'dusk-light-theme light-theme' : 'dusk-theme'}`}
               style={{ 
                 position: 'fixed', 
@@ -2688,22 +3019,39 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       color: 'var(--color-accent)', flexShrink: 0
                     }}>
-                      <ShoppingBag size={isMobile ? 14 : 16} />
+                      {templateEditorMode ? <Bookmark size={isMobile ? 14 : 16} /> : <ShoppingBag size={isMobile ? 14 : 16} />}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <h2 className="dusk-heading" style={{ fontSize: isMobile ? 15.5 : 18, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {editingSale ? `Редагувати ${editingSale.order_number ? editingSale.order_number.replace(/^MAN-[A-Z]+-/, '#') : ''}` : 'Новий продаж'}
+                          {templateEditorMode
+                            ? (templateEditorMode === 'create' ? 'Новий шаблон продажу' : 'Редагувати шаблон')
+                            : (editingSale ? `Редагувати ${editingSale.order_number ? editingSale.order_number.replace(/^MAN-[A-Z]+-/, '#') : ''}` : 'Новий продаж')}
                         </h2>
+                        {templateEditorMode && (
+                          <span className="dusk-badge dusk-badge--periwinkle" style={{ fontSize: 10.5, padding: '2px 7px', flexShrink: 0 }}>
+                            Шаблон
+                          </span>
+                        )}
+                        {!templateEditorMode && !isMobile && activeTemplate && (
+                          <span
+                            className="dusk-badge dusk-badge--periwinkle"
+                            style={{ fontSize: 10.5, padding: '2px 8px', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', lineHeight: '16px' }}
+                          >
+                            Шаблон: {activeTemplate.name}
+                          </span>
+                        )}
                         {!isMobile && formData.is_priority && (
-                          <span className="dusk-badge dusk-badge--apricot" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+                          <span className="dusk-badge dusk-badge--apricot" style={{ fontSize: 10.5, padding: '2px 7px', flexShrink: 0 }}>
                             Термінове
                           </span>
                         )}
                       </div>
                       {!isMobile && (
                         <p style={{ margin: 0, fontSize: 11.5, color: 'var(--color-muted)' }}>
-                          Швидке оформлення: оберіть товари зліва, вставте реквізити клієнта справа
+                          {templateEditorMode
+                            ? 'Заповніть типові параметри (товари, доставка, оплата). Порожні поля заповнюватимуться при продажі.'
+                            : 'Швидке оформлення: оберіть товари зліва, вставте реквізити клієнта справа'}
                         </p>
                       )}
                     </div>
@@ -2723,7 +3071,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                       </button>
                       <button 
                         type="button"
-                        onClick={() => setShowAddForm(false)} 
+                        onClick={closeSaleModal} 
                         className="dusk-btn dusk-btn--ghost dusk-btn--sm"
                         style={{ width: 30, height: 30, padding: 0 }}
                       >
@@ -2788,7 +3136,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                   {!isMobile && (
                     <button 
                       type="button"
-                      onClick={() => setShowAddForm(false)} 
+                      onClick={closeSaleModal} 
                       className="dusk-btn dusk-btn--ghost dusk-btn--sm"
                       style={{ width: 32, height: 32, padding: 0 }}
                     >
@@ -2797,6 +3145,175 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                   )}
                 </div>
               </div>
+
+              {/* 1.5 SALE TEMPLATES BAR (Editor Mode OR Quick Templates Strip + Inline Save Drawer) */}
+              {templateEditorMode ? (
+                <div
+                  style={{
+                    padding: isMobile ? '9px 12px' : '10px 20px',
+                    borderBottom: '1px solid var(--color-rule)',
+                    background: 'var(--color-paper-2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    flexShrink: 0
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Bookmark size={13} style={{ color: 'var(--color-accent)' }} />
+                      <span>Назва шаблону:</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={templateNameInput}
+                      onChange={(e) => setTemplateNameInput(e.target.value)}
+                      placeholder={`Напр. ${suggestTemplateName(formData, CHANNELS)}`}
+                      className="dusk-input"
+                      style={{ height: 32, fontSize: 12.5, flex: 1, minWidth: 180 }}
+                    />
+                  </div>
+                  {renderTemplateSectionPills('Що зберегти в шаблон:')}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: isMobile ? '8px 12px' : '9px 20px',
+                    borderBottom: '1px solid var(--color-rule)',
+                    background: 'var(--color-paper)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    flexShrink: 0
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div
+                      className="hide-scrollbar"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        flexWrap: 'nowrap',
+                        overflowX: 'auto',
+                        flex: 1,
+                        minWidth: 0
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                        <Bookmark size={12} style={{ color: 'var(--color-accent)' }} />
+                        <span>Шаблони:</span>
+                      </span>
+                      {saleTemplates.length === 0 ? (
+                        <span style={{ fontSize: 11.5, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>
+                          поки немає — заповніть форму і збережіть праворуч
+                        </span>
+                      ) : (
+                        saleTemplates.map(tpl => {
+                          const isActiveTpl = activeTemplateId === tpl.id;
+                          return (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => handleApplyTemplateInModal(tpl)}
+                              className={`dusk-facet-pill ${isActiveTpl ? 'active' : ''}`}
+                              style={{ padding: '4px 10px', fontSize: 11.5, whiteSpace: 'nowrap', flexShrink: 0 }}
+                              title="Підставити параметри шаблону, зберігши заповненого отримувача"
+                            >
+                              {tpl.name}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (showSaveTemplatePanel) {
+                          setShowSaveTemplatePanel(false);
+                        } else {
+                          handleOpenInlineSaveTemplate();
+                        }
+                      }}
+                      className={`dusk-facet-pill ${showSaveTemplatePanel ? 'active' : ''}`}
+                      style={{
+                        padding: '4px 10px',
+                        fontSize: 11.5,
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                        borderStyle: showSaveTemplatePanel ? 'solid' : 'dashed'
+                      }}
+                    >
+                      <BookmarkPlus size={12} style={{ color: 'var(--color-accent)' }} />
+                      <span>{showSaveTemplatePanel ? 'Сховати' : (isMobile ? 'В шаблон' : '+ Зберегти як шаблон')}</span>
+                    </button>
+                  </div>
+
+                  <AnimatePresence initial={false}>
+                    {showSaveTemplatePanel && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        style={{ overflow: 'hidden' }}
+                      >
+                        <div
+                          style={{
+                            marginTop: 8,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--color-rule)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8
+                          }}
+                        >
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              value={templateNameInput}
+                              onChange={(e) => setTemplateNameInput(e.target.value)}
+                              placeholder={`Назва шаблону (${suggestTemplateName(formData, CHANNELS)})`}
+                              className="dusk-input"
+                              style={{ height: 32, fontSize: 12, flex: 1, minWidth: 180 }}
+                            />
+                            <button
+                              type="button"
+                              disabled={savingTemplate}
+                              onClick={() => handleSaveTemplate()}
+                              className="dusk-btn dusk-btn--primary dusk-btn--sm"
+                              style={{ height: 32, padding: '0 12px' }}
+                            >
+                              <Check size={12} />
+                              <span>{savingTemplate ? 'Збереження…' : 'Зберегти шаблон'}</span>
+                            </button>
+                            {activeTemplate && (
+                              <button
+                                type="button"
+                                disabled={savingTemplate}
+                                onClick={() => handleSaveTemplate({ updateExistingId: activeTemplate.id })}
+                                className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                                style={{ height: 32, padding: '0 10px', maxWidth: 210, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                              >
+                                Оновити «{activeTemplate.name}»
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowSaveTemplatePanel(false)}
+                              className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                              style={{ height: 32, padding: '0 10px' }}
+                            >
+                              Скасувати
+                            </button>
+                          </div>
+                          {renderTemplateSectionPills('Включити блоки:')}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
 
               {/* 2. TWO-COLUMN MAIN WORKSPACE */}
               <form 
@@ -3538,16 +4055,22 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                   {/* 2. RECIPIENT & SMART PASTE */}
                   <div style={{
                     background: 'var(--color-paper-2)',
-                    border: '1px solid var(--color-rule)',
+                    border: needsRecipientFill ? '1px solid var(--color-accent-2-border)' : '1px solid var(--color-rule)',
                     borderRadius: 12,
                     padding: 12,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 10
+                    gap: 10,
+                    transition: 'border-color 0.2s ease'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink)' }}>
-                        2. Отримувач та доставка
+                      <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink)', display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>2. Отримувач та доставка</span>
+                        {needsRecipientFill && (
+                          <span className="dusk-badge dusk-badge--apricot" style={{ fontSize: 10, padding: '2px 7px', height: 20 }}>
+                            Заповніть отримувача
+                          </span>
+                        )}
                       </span>
 
                       <div style={{ display: 'flex', gap: 5 }}>
@@ -3577,6 +4100,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                     {/* Direct 1-Line Smart Paste Input */}
                     <div style={{ display: 'flex', gap: 6 }}>
                       <input
+                        ref={smartPasteInputRef}
                         type="text"
                         placeholder="Або вставте сюди повідомлення клієнта (ПІБ, тел, місто, відділення НП)…"
                         value={smartPasteText}
@@ -4291,29 +4815,42 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                 gap: 12,
                 flexShrink: 0
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
-                    <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>До сплати:</span>
-                    <span className="dusk-num" style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 600, lineHeight: 1, color: 'var(--color-ink)' }}>
-                      {effectiveTotal.toLocaleString('uk-UA')} <span className="dusk-currency" style={{ fontSize: 14 }}>₴</span>
+                {templateEditorMode ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span className="dusk-badge dusk-badge--periwinkle dusk-num" style={{ fontSize: 11.5, lineHeight: 1, height: 24 }}>
+                      Обрано блоків: {selectedTemplateSectionsCount}
                     </span>
+                    {templateSections.items && effectiveTotal > 0 && (
+                      <span className="dusk-num" style={{ fontFamily: 'var(--font-display)', fontSize: 17, fontWeight: 600, lineHeight: 1, color: 'var(--color-ink)' }}>
+                        {effectiveTotal.toLocaleString('uk-UA')} <span className="dusk-currency" style={{ fontSize: 13 }}>₴</span>
+                      </span>
+                    )}
                   </div>
-                  {formData.is_cod && formData.cod_amount ? (
-                    <span className="dusk-badge dusk-badge--apricot dusk-num" style={{ fontSize: 11.5, lineHeight: 1, height: 24 }}>
-                      Наложка: {formData.cod_amount} ₴ {Number(formData.prepayment_amount) > 0 ? `(аванс ${formData.prepayment_amount} ₴)` : ''}
-                    </span>
-                  ) : formData.payment_status === 'paid' ? (
-                    <span className="dusk-badge dusk-badge--periwinkle" style={{ fontSize: 11.5, lineHeight: 1, height: 24 }}>
-                      Оплачено повністю
-                    </span>
-                  ) : null}
-                </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>До сплати:</span>
+                      <span className="dusk-num" style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 600, lineHeight: 1, color: 'var(--color-ink)' }}>
+                        {effectiveTotal.toLocaleString('uk-UA')} <span className="dusk-currency" style={{ fontSize: 14 }}>₴</span>
+                      </span>
+                    </div>
+                    {formData.is_cod && formData.cod_amount ? (
+                      <span className="dusk-badge dusk-badge--apricot dusk-num" style={{ fontSize: 11.5, lineHeight: 1, height: 24 }}>
+                        Наложка: {formData.cod_amount} ₴ {Number(formData.prepayment_amount) > 0 ? `(аванс ${formData.prepayment_amount} ₴)` : ''}
+                      </span>
+                    ) : formData.payment_status === 'paid' ? (
+                      <span className="dusk-badge dusk-badge--periwinkle" style={{ fontSize: 11.5, lineHeight: 1, height: 24 }}>
+                        Оплачено повністю
+                      </span>
+                    ) : null}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexShrink: 0 }}>
                   {!isMobile && (
                     <button 
                       type="button" 
-                      onClick={() => setShowAddForm(false)} 
+                      onClick={closeSaleModal} 
                       className="dusk-btn dusk-btn--ghost"
                     >
                       Скасувати
@@ -4322,12 +4859,16 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                   <button 
                     type="submit" 
                     form="sale-form"
-                    disabled={saving}
+                    disabled={templateEditorMode ? savingTemplate : saving}
                     className="dusk-btn dusk-btn--primary"
                     style={{ minWidth: isMobile ? 140 : 210, padding: isMobile ? '0 14px' : undefined }}
                   >
                     <Check size={15} />
-                    <span>{saving ? 'Збереження…' : (editingSale ? 'Зберегти' : (isMobile ? 'Створити' : 'Створити замовлення'))}</span>
+                    <span>
+                      {templateEditorMode
+                        ? (savingTemplate ? 'Збереження…' : (templateEditorMode === 'create' ? 'Зберегти шаблон' : 'Оновити шаблон'))
+                        : (saving ? 'Збереження…' : (editingSale ? 'Зберегти' : (isMobile ? 'Створити' : 'Створити замовлення')))}
+                    </span>
                   </button>
                 </div>
               </div>

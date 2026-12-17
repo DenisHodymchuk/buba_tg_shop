@@ -8,7 +8,7 @@ import {
   CheckCircle2, XCircle, Star, Phone, MapPin, Copy, 
   Check, ChevronDown, ChevronUp, Edit3, Trash2, Send,
   ExternalLink, Package, Coins, MessageSquare, User,
-  ArrowRight, ArrowLeft, MoreHorizontal, AlertCircle, GripVertical, RotateCcw
+  ArrowRight, ArrowLeft, MoreHorizontal, AlertCircle, GripVertical, RotateCcw, BookmarkPlus
 } from 'lucide-react';
 import { getColorMeta, getOrderUnpaidAmount } from '@/lib/orderHelpers';
 import { formatShortDateUa, getTodayKey, DONE_OR_SHIPPED_STATUSES } from '@/lib/calendarHelpers';
@@ -86,6 +86,7 @@ export default function OrderKanbanBoard({
   onEditSale,
   onDeleteSale,
   onDuplicateSale,
+  onSaveAsTemplate,
   onAddSaleInStatus,
   onPrintLabel,
   showToast
@@ -757,6 +758,17 @@ export default function OrderKanbanBoard({
                     title="Дублювати замовлення"
                   >
                     <Copy size={11} />
+                  </button>
+                )}
+                {onSaveAsTemplate && (
+                  <button
+                    type="button"
+                    onClick={() => onSaveAsTemplate(sale)}
+                    className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                    style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+                    title="Зберегти як шаблон продажу"
+                  >
+                    <BookmarkPlus size={11} />
                   </button>
                 )}
                 {onPrintLabel && (
