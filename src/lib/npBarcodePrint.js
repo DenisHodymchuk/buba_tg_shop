@@ -85,7 +85,20 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function formatTtnDisplayHtml(ttn) {
+export function parseShippingDetails(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? raw : {};
+}
+
+export function formatTtnDisplayHtml(ttn) {
   const digits = String(ttn || '').replace(/\D/g, '');
   if (digits.length === 14) {
     return `${digits.slice(0, 2)} ${digits.slice(2, 6)} ${digits.slice(6, 10)} <span class="ttn-tail">${digits.slice(10)}</span>`;
@@ -93,35 +106,43 @@ function formatTtnDisplayHtml(ttn) {
   return escapeHtml(ttn);
 }
 
-export function printNpBarcodes58x40(ordersList = []) {
-  const items = (Array.isArray(ordersList) ? ordersList : [])
-    .map((order) => {
-      let details = order?.shipping_details || {};
-      if (typeof details === 'string') {
-        try { details = JSON.parse(details); } catch (_) { details = {}; }
-      }
-      const ttn = String(details.ttn || order?.ttn || '').replace(/\s+/g, '').trim();
-      if (!ttn) return null;
-      const fromDetails = `${details.lastName || details.last_name || ''} ${details.firstName || details.first_name || ''}`.trim();
-      const fromCustomer = `${order?.customers?.last_name || ''} ${order?.customers?.first_name || ''}`.trim();
-      const clientName = fromDetails || fromCustomer || order?.client_name || '';
+export function extractNpBarcodeItem(order) {
+  if (!order) return null;
+  const details = parseShippingDetails(order.shipping_details);
+  const ttn = String(details.ttn || order?.ttn || '').replace(/\s+/g, '').trim();
+  if (!ttn) return null;
 
-      let rawOrderItems = details.items || order?.items || [];
-      if (typeof rawOrderItems === 'string') {
-        try { rawOrderItems = JSON.parse(rawOrderItems); } catch (_) { rawOrderItems = []; }
-      }
-      const productsText = (Array.isArray(rawOrderItems) ? rawOrderItems : [])
-        .map((it) => {
-          const name = String(it?.name || it?.title || '').trim();
-          if (!name) return '';
-          const qty = parseInt(it?.quantity || it?.count || 1, 10) || 1;
-          return qty > 1 ? `${name} ×${qty}` : name;
-        })
-        .filter(Boolean)
-        .join(', ');
+  const fromDetails = `${details.lastName || details.last_name || ''} ${details.firstName || details.first_name || ''}`.trim();
+  const fromCustomer = `${order?.customers?.last_name || ''} ${order?.customers?.first_name || ''}`.trim();
+  const clientName = fromDetails || fromCustomer || order?.client_name || '';
 
-      return { ttn, clientName, productsText };
+  let rawOrderItems = details.items || order?.items || [];
+  if (typeof rawOrderItems === 'string') {
+    try { rawOrderItems = JSON.parse(rawOrderItems); } catch (_) { rawOrderItems = []; }
+  }
+  const productsText = (Array.isArray(rawOrderItems) ? rawOrderItems : [])
+    .map((it) => {
+      const name = String(it?.name || it?.title || '').trim();
+      if (!name) return '';
+      const qty = parseInt(it?.quantity || it?.count || 1, 10) || 1;
+      return qty > 1 ? `${name} ×${qty}` : name;
     })
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    ttn,
+    clientName,
+    productsText,
+    npDocRef: details.np_doc_ref || ''
+  };
+}
+
+export function printNpBarcodes58x40(ordersList = []) {
+  if (typeof document === 'undefined') return false;
+
+  const items = (Array.isArray(ordersList) ? ordersList : [])
+    .map(extractNpBarcodeItem)
     .filter(Boolean);
 
   if (!items.length) return false;
@@ -150,6 +171,17 @@ export function printNpBarcodes58x40(ordersList = []) {
     @page {
       size: 58mm 40mm;
       margin: 0;
+    }
+    @media print {
+      @page {
+        size: 58mm 40mm;
+        margin: 0;
+      }
+      html, body {
+        width: 58mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
     }
     * {
       box-sizing: border-box;
@@ -234,21 +266,58 @@ export function printNpBarcodes58x40(ordersList = []) {
 </head>
 <body>
   ${labelsHtml}
-  <script>
-    window.onload = function() {
-      setTimeout(function() {
-        window.focus();
-        window.print();
-      }, 120);
-    };
-  </script>
 </body>
 </html>`;
 
+  // Print inside a hidden iframe to avoid popup blockers on desktop/mobile
+  const existingFrame = document.getElementById('ande3d-barcode-print-frame');
+  if (existingFrame) existingFrame.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'ande3d-barcode-print-frame';
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  document.body.appendChild(iframe);
+
+  const frameWin = iframe.contentWindow;
+  const doc = frameWin?.document;
+  if (doc && frameWin) {
+    doc.open();
+    doc.write(html);
+    doc.close();
+    frameWin.addEventListener(
+      'afterprint',
+      () => setTimeout(() => iframe.remove(), 300),
+      { once: true }
+    );
+    setTimeout(() => {
+      try {
+        frameWin.focus();
+        frameWin.print();
+      } catch (_) {}
+    }, 120);
+    return true;
+  }
+
+  iframe.remove();
+
+  // Fallback to popup window if iframe document is inaccessible
   const win = window.open('', '_blank', 'width=420,height=340');
   if (!win) return false;
   win.document.open();
   win.document.write(html);
   win.document.close();
+  setTimeout(() => {
+    try {
+      win.focus();
+      win.print();
+    } catch (_) {}
+  }, 180);
   return true;
 }

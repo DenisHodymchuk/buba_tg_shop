@@ -1,7 +1,7 @@
 // Hallmark Dusk Theme — ShippingCabinet
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Truck, Search, Copy, Check, ExternalLink, Send, CheckCircle2, 
   Clock, Printer, Palette, ClipboardList, XCircle, MapPin, Phone, 
@@ -12,7 +12,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { getColorMeta, getOrderUnpaidAmount } from '@/lib/orderHelpers';
 import { novaPoshta } from '@/lib/novaposhta';
 import NovaPoshtaCabinetBar from '@/components/NovaPoshtaCabinetBar';
-import { printNpBarcodes58x40 } from '@/lib/npBarcodePrint';
+import LabelPrintModal from '@/components/LabelPrintModal';
+import { printNpBarcodes58x40, parseShippingDetails } from '@/lib/npBarcodePrint';
+
+const VALID_STAGE_TABS = new Set([
+  'ready',
+  'packing',
+  'in_work',
+  'shipped',
+  'all_active',
+  'completed',
+  'returned'
+]);
+const SHIPPING_STAGE_STORAGE_KEY = 'ande3d_shipping_stage_tab';
 
 const STATUS_META = {
   new: { label: 'Нове', signal: 'apricot', icon: Clock },
@@ -79,6 +91,31 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [npCabinetReady, setNpCabinetReady] = useState(false);
   const [creatingNpTtnId, setCreatingNpTtnId] = useState(null);
+  const [printLabelOrder, setPrintLabelOrder] = useState(null);
+  const didHydrateStageRef = useRef(false);
+  const pendingStageRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(SHIPPING_STAGE_STORAGE_KEY);
+      if (saved && VALID_STAGE_TABS.has(saved)) {
+        pendingStageRef.current = saved;
+        setStageTab(saved);
+      }
+    } catch (_) {}
+    didHydrateStageRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!didHydrateStageRef.current) return;
+    if (pendingStageRef.current && stageTab !== pendingStageRef.current) {
+      return;
+    }
+    pendingStageRef.current = null;
+    try {
+      sessionStorage.setItem(SHIPPING_STAGE_STORAGE_KEY, stageTab);
+    } catch (_) {}
+  }, [stageTab]);
 
   // Edit Shipping Modal State
   const [editingOrder, setEditingOrder] = useState(null);
@@ -243,7 +280,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
     setSavingEdit(true);
     try {
       const updatedDetails = {
-        ...(editingOrder.shipping_details || {}),
+        ...parseShippingDetails(editingOrder.shipping_details),
         firstName: editForm.firstName.trim(),
         lastName: editForm.lastName.trim(),
         phone: editForm.phone.trim(),
@@ -268,7 +305,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
 
       if (error) throw error;
 
-      setOrders(orders.map(o => o.id === editingOrder.id ? { ...o, ...updatePayload } : o));
+      setOrders((prev) => prev.map((o) => (o.id === editingOrder.id ? { ...o, ...updatePayload } : o)));
       showToast('Дані доставки оновлено', 'success');
       setEditingOrder(null);
     } catch (err) {
@@ -310,7 +347,8 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
         counts.returned++;
       }
 
-      const unpaidCod = o.shipping_details?.is_cod ? getOrderUnpaidAmount(o) : 0;
+      const det = parseShippingDetails(o.shipping_details);
+      const unpaidCod = det?.is_cod ? getOrderUnpaidAmount({ ...o, shipping_details: det }) : 0;
       if (unpaidCod > 0) {
         counts.codOrdersCount++;
         counts.codTotal += unpaidCod;
@@ -343,10 +381,10 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
       const method = order.shipping_method || 'pickup';
       const matchesDelivery = deliveryFilter === 'all' || method === deliveryFilter;
 
-      const isCod = !!order.shipping_details?.is_cod;
+      const details = parseShippingDetails(order.shipping_details);
+      const isCod = !!details.is_cod;
       const matchesCod = codFilter === 'all' || (codFilter === 'cod_only' ? isCod : !isCod);
 
-      const details = order.shipping_details || {};
       const name = `${details.firstName || ''} ${details.lastName || ''} ${order.customers?.first_name || ''} ${order.customers?.last_name || ''}`.toLowerCase();
       const phone = `${details.phone || ''} ${order.customers?.phone || ''}`;
       const num = order.order_number || '';
@@ -385,7 +423,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
         updateData.payment_status = 'paid';
       }
 
-      let updatedDetails = order?.shipping_details || {};
+      let updatedDetails = parseShippingDetails(order?.shipping_details);
       if (customTtn !== undefined) {
         updatedDetails = { ...updatedDetails, ttn: customTtn };
         updateData.shipping_details = updatedDetails;
@@ -441,10 +479,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
         }
       }
 
-      setOrders(orders.map(o => o.id === orderId ? { 
-        ...o, 
-        ...updateData
-      } : o));
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updateData } : o)));
       showToast(`Статус змінено на: ${STATUS_META[newStatus]?.label || newStatus}`, 'success');
     } catch (e) {
       console.error(e);
@@ -457,7 +492,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
   const saveTtn = async (orderId, andMarkShipped = false) => {
     const order = orders.find(o => o.id === orderId);
     if (!order) return;
-    const rawVal = tempTtn[orderId] !== undefined ? tempTtn[orderId] : (order.shipping_details?.ttn || '');
+    const rawVal = tempTtn[orderId] !== undefined ? tempTtn[orderId] : (parseShippingDetails(order.shipping_details).ttn || '');
     const ttnValue = rawVal.replace(/\s+/g, '').trim();
 
     if (andMarkShipped) {
@@ -468,7 +503,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
     setSavingTtnId(orderId);
     try {
       const updatedDetails = {
-        ...(order.shipping_details || {}),
+        ...parseShippingDetails(order.shipping_details),
         ttn: ttnValue
       };
 
@@ -479,7 +514,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
 
       if (error) throw error;
 
-      setOrders(orders.map(o => o.id === orderId ? { ...o, shipping_details: updatedDetails } : o));
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, shipping_details: updatedDetails } : o)));
       showToast(ttnValue ? 'ТТН збережено' : 'ТТН видалено', 'success');
     } catch (e) {
       console.error(e);
@@ -493,7 +528,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
     if (!supabase) return;
     const order = orders.find(o => o.id === orderId);
     if (!order) return;
-    const details = order.shipping_details || {};
+    const details = parseShippingDetails(order.shipping_details);
     const items = Array.isArray(details.items) ? [...details.items] : [];
     if (!items[itemIndex]) return;
 
@@ -506,7 +541,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
         .update({ shipping_details: updatedDetails })
         .eq('id', orderId);
       if (error) throw error;
-      setOrders(orders.map(o => o.id === orderId ? { ...o, shipping_details: updatedDetails } : o));
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, shipping_details: updatedDetails } : o)));
     } catch (e) {
       showToast('Помилка оновлення статусу виробу', 'error');
     }
@@ -518,9 +553,10 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
       const order = orders.find(o => o.id === orderId);
       if (!order) return;
 
-      const currentPriority = !!order.shipping_details?.is_priority;
+      const parsedDetails = parseShippingDetails(order.shipping_details);
+      const currentPriority = !!parsedDetails.is_priority;
       const updatedDetails = {
-        ...(order.shipping_details || {}),
+        ...parsedDetails,
         is_priority: !currentPriority
       };
 
@@ -531,7 +567,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
 
       if (error) throw error;
 
-      setOrders(orders.map(o => o.id === orderId ? { ...o, shipping_details: updatedDetails } : o));
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, shipping_details: updatedDetails } : o)));
       showToast(
         !currentPriority ? 'Замовлення додано в пріоритет' : 'Замовлення вилучено з пріоритету', 
         'success'
@@ -593,7 +629,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
         showToast(first?.error || data?.error || 'Не вдалося створити ТТН у НП', 'error');
         return;
       }
-      setOrders(orders.map(o => o.id === order.id ? { ...o, shipping_details: first.shipping_details } : o));
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, shipping_details: first.shipping_details } : o)));
       setTempTtn(prev => ({ ...prev, [order.id]: first.ttn }));
       showToast(`ТТН ${first.ttn} створено у кабінеті Нової Пошти!`, 'success');
     } catch (err) {
@@ -843,16 +879,17 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
           </div>
         ) : (
           filteredOrders.map(order => {
-            const details = order.shipping_details || {};
+            const details = parseShippingDetails(order.shipping_details);
             const fromDetails = `${details.firstName || details.first_name || ''} ${details.lastName || details.last_name || ''}`.trim();
             const fromCust = `${order.customers?.first_name || ''} ${order.customers?.last_name || ''}`.trim();
             const clientName = fromDetails || fromCust || order.client_name || 'Гість';
             const clientPhone = details.phone || order.customers?.phone || '';
             const cleanPhone = formatCleanPhoneForCopy(clientPhone);
-            const ttnValue = details.ttn || '';
+            const ttnValue = String(details.ttn || '').replace(/\s+/g, '').trim();
             const isCod = !!details.is_cod;
             const codAmount = details.cod_amount || 0;
             const isPickup = order.shipping_method === 'pickup' || details.city === 'Самовивіз';
+            const isUkrposhta = order.shipping_method === 'ukrposhta';
             const platform = order.source || 'website';
             const items = Array.isArray(details.items) ? details.items : [];
             
@@ -936,6 +973,41 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                      {!isPickup && ttnValue && !isUkrposhta ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const ok = printNpBarcodes58x40([order]);
+                            if (!ok) showToast('Не вдалося відкрити друк штрих-коду 58×40', 'error');
+                          }}
+                          title="Надрукувати етикетку зі штрих-кодом ТТН 58×40 мм"
+                          className="dusk-btn dusk-btn--sm"
+                          style={{
+                            height: 26,
+                            padding: '0 8px',
+                            fontSize: 11,
+                            background: 'var(--color-accent-soft)',
+                            color: 'var(--color-accent)',
+                            borderColor: 'var(--color-accent-border)'
+                          }}
+                        >
+                          <Printer size={11} /> {isMobile ? '58×40' : 'Етикетка 58×40'}
+                        </button>
+                      ) : !isPickup ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPrintLabelOrder(order);
+                          }}
+                          title="Надрукувати наклейку 58×40"
+                          className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                          style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+                        >
+                          <Printer size={11} />
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={(e) => openEditModal(order, e)}
@@ -1440,12 +1512,12 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
                               
                               {ttnValue && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
-                                  <div style={{ display: 'flex', gap: 6 }}>
+                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                     <button 
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); copyToClipboard(ttnValue, order.id, 'ТТН скопійовано'); }}
                                       className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                                      style={{ flex: 1, justifyContent: 'center' }}
+                                      style={{ flex: '1 1 110px', justifyContent: 'center' }}
                                     >
                                       {copiedId === order.id ? <Check size={12} style={{ color: 'var(--color-accent)' }} /> : <Copy size={12} />}
                                       Копіювати ТТН
@@ -1456,7 +1528,7 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
                                       rel="noreferrer"
                                       onClick={(e) => e.stopPropagation()}
                                       className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                                      style={{ flex: 1, justifyContent: 'center', textDecoration: 'none' }}
+                                      style={{ flex: '1 1 110px', justifyContent: 'center', textDecoration: 'none' }}
                                     >
                                       Відстежити НП <ExternalLink size={11} />
                                     </a>
@@ -1466,14 +1538,44 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           const ok = printNpBarcodes58x40([order]);
-                                          if (!ok) showToast('Дозвольте спливаючі вікна для друку', 'error');
+                                          if (!ok) showToast('Не вдалося відкрити друк штрих-коду 58×40', 'error');
                                         }}
-                                        className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                                        style={{ justifyContent: 'center' }}
-                                        title="Друк штрих-коду ТТН 58×40 мм"
+                                        className="dusk-btn dusk-btn--sm"
+                                        style={{
+                                          justifyContent: 'center',
+                                          background: 'var(--color-accent-soft)',
+                                          color: 'var(--color-accent)',
+                                          borderColor: 'var(--color-accent-border)'
+                                        }}
+                                        title="Швидкий друк штрих-коду ТТН 58×40 мм"
                                       >
                                         <Printer size={12} /> Код 58×40
                                       </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPrintLabelOrder(order);
+                                      }}
+                                      className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                                      style={{ justifyContent: 'center' }}
+                                      title="Відкрити наклейку 58×40 (штрих-код / адресна)"
+                                    >
+                                      <Printer size={12} /> Наклейка
+                                    </button>
+                                    {!isUkrposhta && npCabinetReady && (details.np_doc_ref || ttnValue) && (
+                                      <a
+                                        href={`/api/novaposhta/print?type=marking100&refs=${encodeURIComponent(details.np_doc_ref || ttnValue)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                                        style={{ justifyContent: 'center', textDecoration: 'none' }}
+                                        title="Офіційний стікер НП 100×100 PDF"
+                                      >
+                                        PDF НП <ExternalLink size={11} />
+                                      </a>
                                     )}
                                   </div>
                                   {details.np_status_text && (
@@ -1822,6 +1924,12 @@ export default function ShippingCabinet({ orders = [], setOrders, supabase, show
           </div>
         )}
       </AnimatePresence>
+
+      <LabelPrintModal
+        order={printLabelOrder}
+        onClose={() => setPrintLabelOrder(null)}
+        showToast={showToast}
+      />
 
     </div>
   );

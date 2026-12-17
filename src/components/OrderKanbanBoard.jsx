@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { getColorMeta, getOrderUnpaidAmount } from '@/lib/orderHelpers';
 import { formatShortDateUa, getTodayKey, DONE_OR_SHIPPED_STATUSES } from '@/lib/calendarHelpers';
+import { printNpBarcodes58x40 } from '@/lib/npBarcodePrint';
 
 export const KANBAN_COLUMNS = [
   { id: 'new', title: 'Нове', shortTitle: 'Нові', signal: 'apricot', icon: Clock },
@@ -437,7 +438,7 @@ export default function OrderKanbanBoard({
                   background: 'var(--color-paper-2)', border: '1px solid var(--color-rule)', color: 'var(--color-accent)',
                   borderRadius: 6, width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
                 }}
-                title="Надрукувати наклейку 58×40"
+                title={ttnValue ? 'Надрукувати штрих-код ТТН / наклейку 58×40' : 'Надрукувати наклейку 58×40'}
               >
                 <Printer size={11.5} />
               </button>
@@ -726,14 +727,38 @@ export default function OrderKanbanBoard({
                 )}
 
                 {ttnValue && (
-                  <button
-                    type="button"
-                    onClick={(e) => copyTtnClientMessage(sale, ttnValue, e)}
-                    className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                    style={{ width: '100%', justifyContent: 'center', height: 28, fontSize: 11 }}
-                  >
-                    <MessageSquare size={11} /> Повідомлення з ТТН клієнту
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    {sale.shipping_method !== 'ukrposhta' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const ok = printNpBarcodes58x40([sale]);
+                          if (!ok) showToast?.('Не вдалося відкрити друк штрих-коду 58×40', 'error');
+                        }}
+                        className="dusk-btn dusk-btn--sm"
+                        style={{
+                          width: '100%',
+                          justifyContent: 'center',
+                          height: 28,
+                          fontSize: 11,
+                          background: 'var(--color-accent-soft)',
+                          color: 'var(--color-accent)',
+                          borderColor: 'var(--color-accent-border)'
+                        }}
+                      >
+                        <Printer size={11} /> Штрих-код ТТН 58×40
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => copyTtnClientMessage(sale, ttnValue, e)}
+                      className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                      style={{ width: '100%', justifyContent: 'center', height: 28, fontSize: 11 }}
+                    >
+                      <MessageSquare size={11} /> Повідомлення з ТТН клієнту
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -777,7 +802,7 @@ export default function OrderKanbanBoard({
                     onClick={() => onPrintLabel(sale)}
                     className="dusk-btn dusk-btn--ghost dusk-btn--sm"
                     style={{ height: 26, padding: '0 9px', fontSize: 11, color: 'var(--color-accent)', borderColor: 'var(--color-accent-border)' }}
-                    title="Надрукувати наклейку 58×40"
+                    title={ttnValue ? 'Надрукувати штрих-код ТТН / наклейку 58×40' : 'Надрукувати наклейку 58×40'}
                   >
                     <Printer size={11} /> Надрукувати
                   </button>

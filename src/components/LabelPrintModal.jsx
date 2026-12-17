@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, Copy, RotateCcw, Check } from 'lucide-react';
+import { Printer, X, Copy, RotateCcw, Check, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  extractNpBarcodeItem,
+  buildCode128Svg,
+  formatTtnDisplayHtml,
+  printNpBarcodes58x40,
+  parseShippingDetails
+} from '@/lib/npBarcodePrint';
 
 function formatPhoneForLabel(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
@@ -41,7 +48,7 @@ function formatShortWarehouse(raw) {
 
 export function buildLabelText(order) {
   if (!order) return '';
-  const details = order.shipping_details || {};
+  const details = parseShippingDetails(order.shipping_details);
 
   const fullName =
     `${details.firstName || ''} ${details.lastName || ''}`.trim() ||
@@ -88,13 +95,21 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
   const [labelText, setLabelText] = useState('');
   const [copied, setCopied] = useState(false);
   const [fontScale, setFontScale] = useState('normal'); // 'normal' | 'compact'
+  const [labelMode, setLabelMode] = useState('address'); // 'barcode' | 'address'
+
+  const barcodeItem = useMemo(() => extractNpBarcodeItem(order), [order]);
+  const isUkrposhta = order?.shipping_method === 'ukrposhta';
+  const canPrintBarcode = Boolean(barcodeItem && !isUkrposhta);
+  const barcodeSvg = useMemo(() => (barcodeItem ? buildCode128Svg(barcodeItem.ttn, 64) : ''), [barcodeItem]);
+  const ttnDisplayHtml = useMemo(() => (barcodeItem ? formatTtnDisplayHtml(barcodeItem.ttn) : ''), [barcodeItem]);
 
   useEffect(() => {
     if (order) {
       setLabelText(buildLabelText(order));
       setCopied(false);
+      setLabelMode(canPrintBarcode ? 'barcode' : 'address');
     }
-  }, [order]);
+  }, [order, canPrintBarcode]);
 
   const handlePrint = () => {
     const rawLines = labelText.split('\n');
@@ -214,37 +229,57 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
 </body>
 </html>`;
 
+    const existingFrame = document.getElementById('ande3d-address-print-frame');
+    if (existingFrame) existingFrame.remove();
+
     const iframe = document.createElement('iframe');
+    iframe.id = 'ande3d-address-print-frame';
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
     iframe.style.bottom = '0';
     iframe.style.width = '0';
     iframe.style.height = '0';
     iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
+    const frameWin = iframe.contentWindow;
+    const doc = frameWin?.document;
+    if (doc && frameWin) {
       doc.open();
       doc.write(printHtml);
       doc.close();
+      frameWin.addEventListener(
+        'afterprint',
+        () => setTimeout(() => iframe.remove(), 300),
+        { once: true }
+      );
       setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => {
-          iframe.remove();
-        }, 1200);
+        try {
+          frameWin.focus();
+          frameWin.print();
+        } catch (_) {}
       }, 150);
     } else {
       iframe.remove();
     }
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(labelText);
+  const handleCopy = (customText, toastMessage) => {
+    const value = typeof customText === 'string' ? customText : labelText;
+    navigator.clipboard.writeText(value);
     setCopied(true);
-    showToast?.('Текст наклейки скопійовано!');
+    showToast?.(toastMessage || 'Текст наклейки скопійовано!');
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handlePrintBarcode = () => {
+    if (!order) return;
+    const ok = printNpBarcodes58x40([order]);
+    if (!ok) {
+      showToast?.('Не вдалося відкрити друк штрих-коду 58×40', 'error');
+    }
   };
 
   if (typeof document === 'undefined') return null;
@@ -314,7 +349,11 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
                     Наклейка 58 × 40 мм
                   </h3>
                   <p style={{ fontSize: 11, color: 'var(--color-muted)', margin: 0 }}>
-                    {order.order_code ? `#${order.order_code}` : 'Термоетикетка'}
+                    {order.order_code
+                      ? `#${order.order_code}`
+                      : order.order_number
+                        ? String(order.order_number).replace(/^MAN-[A-Z]+-/, '#')
+                        : 'Термоетикетка'}
                   </p>
                 </div>
               </div>
@@ -330,6 +369,129 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
 
             {/* Body */}
             <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {canPrintBarcode && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', background: 'var(--color-paper-2)', padding: 3, borderRadius: 10, border: '1px solid var(--color-rule)', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => setLabelMode('barcode')}
+                    style={{
+                      border: 'none',
+                      background: labelMode === 'barcode' ? 'var(--color-accent-soft)' : 'transparent',
+                      color: labelMode === 'barcode' ? 'var(--color-accent)' : 'var(--color-muted)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      padding: '6px 10px',
+                      borderRadius: 7,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    Штрих-код ТТН
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLabelMode('address')}
+                    style={{
+                      border: 'none',
+                      background: labelMode === 'address' ? 'var(--color-accent-soft)' : 'transparent',
+                      color: labelMode === 'address' ? 'var(--color-accent)' : 'var(--color-muted)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      padding: '6px 10px',
+                      borderRadius: 7,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    Адресна наклейка
+                  </button>
+                </div>
+              )}
+
+              {labelMode === 'barcode' && canPrintBarcode && barcodeItem ? (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                    <style>{`.dusk-ttn-preview .ttn-tail { font-size: 16px; font-weight: 900; }`}</style>
+                    <div
+                      className="dusk-ttn-preview"
+                      style={{
+                        width: '100%',
+                        maxWidth: 290,
+                        aspectRatio: '58 / 40',
+                        background: '#ffffff',
+                        color: '#111111',
+                        borderRadius: 8,
+                        padding: '7px 9px',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontFamily: 'Arial, Helvetica, sans-serif',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      {barcodeItem.clientName && (
+                        <div style={{ width: '100%', textAlign: 'center', fontSize: 11.5, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#000', flexShrink: 0 }}>
+                          {barcodeItem.clientName}
+                        </div>
+                      )}
+                      {barcodeItem.productsText && (
+                        <div style={{ width: '100%', textAlign: 'center', fontSize: 10, fontWeight: 600, lineHeight: 1.12, color: '#000', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', wordBreak: 'break-word', flexShrink: 0 }}>
+                          {barcodeItem.productsText}
+                        </div>
+                      )}
+                      <div
+                        style={{ width: '100%', flex: 1, minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        dangerouslySetInnerHTML={{ __html: barcodeSvg }}
+                      />
+                      <div
+                        style={{ width: '100%', textAlign: 'center', fontFamily: "'Courier New', Courier, monospace", fontSize: 14.5, fontWeight: 700, letterSpacing: 0.3, lineHeight: 1, color: '#000', flexShrink: 0 }}
+                        dangerouslySetInnerHTML={{ __html: ttnDisplayHtml }}
+                      />
+                    </div>
+                    <span style={{ fontSize: 10, color: 'var(--color-muted)', textAlign: 'center', marginTop: 2 }}>
+                      💡 У діалозі друку виберіть «Поля: Немає» (Margins: None)
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(barcodeItem.ttn, 'ТТН скопійовано!')}
+                      className="dusk-btn dusk-btn--ghost"
+                      style={{ height: 38, padding: '0 14px', justifyContent: 'center' }}
+                    >
+                      {copied ? <Check size={15} style={{ color: 'var(--color-accent)' }} /> : <Copy size={15} />}
+                      <span>{copied ? 'Скопійовано' : 'Копіювати ТТН'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrintBarcode}
+                      className="dusk-btn dusk-btn--primary"
+                      style={{ flex: 1, height: 38, justifyContent: 'center', fontSize: 13 }}
+                    >
+                      <Printer size={15} />
+                      <span>Надрукувати штрих-код 58×40</span>
+                    </button>
+                  </div>
+
+                  {(barcodeItem.npDocRef || barcodeItem.ttn) && (
+                    <a
+                      href={`/api/novaposhta/print?type=marking100&refs=${encodeURIComponent(barcodeItem.npDocRef || barcodeItem.ttn)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                      style={{ width: '100%', justifyContent: 'center', textDecoration: 'none', fontSize: 12 }}
+                    >
+                      <span>Відкрити офіційний PDF НП (100×100)</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                </>
+              ) : (
+                <>
               {/* Realistic 58x40mm Label Preview */}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 290 }}>
@@ -477,7 +639,7 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
-                  onClick={handleCopy}
+                  onClick={() => handleCopy()}
                   className="dusk-btn dusk-btn--ghost"
                   style={{ height: 38, padding: '0 14px', justifyContent: 'center' }}
                 >
@@ -494,6 +656,8 @@ export default function LabelPrintModal({ order, onClose, showToast }) {
                   <span>Надрукувати 58×40</span>
                 </button>
               </div>
+                </>
+              )}
             </div>
           </motion.div>
         </div>

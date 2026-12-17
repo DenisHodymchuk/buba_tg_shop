@@ -6,7 +6,7 @@ import {
   Truck, Settings, FileSpreadsheet, Printer, PlusCircle,
   Loader2, CheckCircle2, LogOut, RefreshCw, ChevronDown, KeyRound
 } from 'lucide-react';
-import { printNpBarcodes58x40 } from '@/lib/npBarcodePrint';
+import { printNpBarcodes58x40, parseShippingDetails } from '@/lib/npBarcodePrint';
 import { FALLBACK_NP_BOXES } from '@/lib/npBoxes';
 
 export default function NovaPoshtaCabinetBar({
@@ -282,28 +282,36 @@ export default function NovaPoshtaCabinetBar({
   };
 
   // Orders eligible for batch actions in the current filtered view
-  const npOrdersWithoutTtn = filteredOrders.filter(
-    (o) =>
+  const npOrdersWithoutTtn = filteredOrders.filter((o) => {
+    const det = parseShippingDetails(o.shipping_details);
+    const ttn = String(det.ttn || '').replace(/\s+/g, '').trim();
+    return (
       (o.shipping_method || 'nova_poshta') === 'nova_poshta' &&
-      !o.shipping_details?.ttn &&
+      !ttn &&
       o.status !== 'completed' &&
       o.status !== 'cancelled'
-  );
+    );
+  });
 
-  const npOrdersReadyForRegistry = filteredOrders.filter(
-    (o) =>
+  const npOrdersReadyForRegistry = filteredOrders.filter((o) => {
+    const det = parseShippingDetails(o.shipping_details);
+    return (
       (o.shipping_method || 'nova_poshta') === 'nova_poshta' &&
-      o.shipping_details?.np_doc_ref &&
-      !o.shipping_details?.np_scansheet_ref &&
+      det.np_doc_ref &&
+      !det.np_scansheet_ref &&
       o.status !== 'cancelled'
-  );
+    );
+  });
 
-  const npOrdersWithTtn = filteredOrders.filter(
-    (o) =>
+  const npOrdersWithTtn = filteredOrders.filter((o) => {
+    const det = parseShippingDetails(o.shipping_details);
+    const ttn = String(det.ttn || '').replace(/\s+/g, '').trim();
+    return (
       (o.shipping_method || 'nova_poshta') === 'nova_poshta' &&
-      o.shipping_details?.ttn &&
+      Boolean(ttn) &&
       o.status !== 'cancelled'
-  );
+    );
+  });
 
   const handleBatchCreateTtn = async () => {
     if (!ready) {
@@ -336,8 +344,8 @@ export default function NovaPoshtaCabinetBar({
       });
 
       if (updatedMap.size > 0 && setOrders) {
-        setOrders(
-          orders.map((o) => {
+        setOrders((prev) =>
+          (prev || []).map((o) => {
             const upd = updatedMap.get(String(o.id));
             return upd ? { ...o, shipping_details: upd.shipping_details } : o;
           })
@@ -396,8 +404,8 @@ export default function NovaPoshtaCabinetBar({
 
       if (Array.isArray(data.updatedOrders) && data.updatedOrders.length > 0 && setOrders) {
         const updMap = new Map(data.updatedOrders.map((u) => [String(u.id), u.shipping_details]));
-        setOrders(
-          orders.map((o) =>
+        setOrders((prev) =>
+          (prev || []).map((o) =>
             updMap.has(String(o.id)) ? { ...o, shipping_details: updMap.get(String(o.id)) } : o
           )
         );
@@ -417,7 +425,7 @@ export default function NovaPoshtaCabinetBar({
     if (!npOrdersWithTtn.length) return;
     const opened = printNpBarcodes58x40(npOrdersWithTtn);
     if (!opened) {
-      showToast?.('Дозвольте спливаючі вікна для друку наклейок 58×40', 'error');
+      showToast?.('Не вдалося відкрити друк штрих-кодів 58×40', 'error');
     }
   };
 
@@ -436,8 +444,8 @@ export default function NovaPoshtaCabinetBar({
 
       if (Array.isArray(data.updatedOrders) && data.updatedOrders.length > 0 && setOrders) {
         const updMap = new Map(data.updatedOrders.map((u) => [String(u.id), u]));
-        setOrders(
-          (ordersRef.current || []).map((o) => {
+        setOrders((prev) =>
+          (prev || []).map((o) => {
             const upd = updMap.get(String(o.id));
             return upd
               ? {
@@ -528,6 +536,22 @@ export default function NovaPoshtaCabinetBar({
 
         {/* Right actions */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {npOrdersWithTtn.length > 0 && (
+            <button
+              type="button"
+              onClick={handlePrintAllMarkings}
+              className="dusk-btn dusk-btn--sm"
+              style={{
+                background: 'var(--color-accent-soft)',
+                color: 'var(--color-accent)',
+                borderColor: 'var(--color-accent-border)'
+              }}
+              title="Друк штрих-кодів ТТН на наклейках 58×40 мм"
+            >
+              <Printer size={13} /> Штрих-коди 58×40 ({npOrdersWithTtn.length})
+            </button>
+          )}
+
           {ready && (
             <>
               <button
@@ -550,17 +574,6 @@ export default function NovaPoshtaCabinetBar({
                 {creatingRegistry ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
                 Створити реєстр ({npOrdersReadyForRegistry.length})
               </button>
-
-              {npOrdersWithTtn.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handlePrintAllMarkings}
-                  className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                  title="Друк штрих-кодів ТТН на наклейках 58×40 мм"
-                >
-                  <Printer size={13} /> Штрих-коди 58×40 ({npOrdersWithTtn.length})
-                </button>
-              )}
 
               <button
                 type="button"

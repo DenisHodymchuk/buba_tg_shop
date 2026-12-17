@@ -1,7 +1,7 @@
 // Hallmark Dusk Theme — AdminPanel
 "use client";
 import './dusk.css';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { 
   Plus, Trash2, Package, LayoutDashboard, ShoppingBag, 
@@ -104,16 +104,27 @@ export default function AdminPanel() {
     selectedNewCatName: ''
   });
 
+  const didHydrateTabRef = useRef(false);
+  const pendingHydrationTabRef = useRef(null);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedTab = localStorage.getItem('admin_active_tab');
       if (savedTab) {
-        setActiveTab(savedTab === 'sales' ? 'sales_cabinet' : savedTab);
+        const resolved = savedTab === 'sales' ? 'sales_cabinet' : savedTab;
+        pendingHydrationTabRef.current = resolved;
+        setActiveTab(resolved);
       }
     }
+    didHydrateTabRef.current = true;
   }, []);
 
   useEffect(() => {
+    if (!didHydrateTabRef.current) return;
+    if (pendingHydrationTabRef.current && activeTab !== pendingHydrationTabRef.current) {
+      return;
+    }
+    pendingHydrationTabRef.current = null;
     if (typeof window !== 'undefined') {
       localStorage.setItem('admin_active_tab', activeTab);
     }
