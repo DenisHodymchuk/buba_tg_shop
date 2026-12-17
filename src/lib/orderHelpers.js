@@ -242,7 +242,9 @@ const NOISE_PHRASES = new Set([
   'наложкою', 'наложений', 'наложений платіж', 'накладений', 'накладений платіж',
   'післяплата', 'передплата', 'аванс', 'оплачено', 'оплатив', 'оплатила',
   'оплата наложкою', 'оплата при отриманні', 'на карту', 'карта', 'картка',
-  'готівка', 'чек', 'скрін', 'скрин'
+  'готівка', 'чек', 'скрін', 'скрин',
+  'відправка нп', 'відправка новою поштою', 'відправка нова пошта',
+  'доставка нп', 'доставка новою поштою', 'доставка нова пошта'
 ]);
 
 function lookupKnownCity(raw) {
@@ -388,11 +390,17 @@ export function parseSmartShippingText(rawText) {
     shippingMethod: ''
   };
 
-  // 1. Normalize line endings, apostrophes, and strip emojis/decorative bullets
+  // 1. Normalize invisible Unicode chars, line endings, apostrophes, and strip emojis/decorative bullets
   let remainingText = rawText
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u2028\u2029]/g, '\n')
     .replace(/\r\n?/g, '\n')
     .replace(/[’ʼ`]/g, '\'')
     .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D•▪▫◦●○◆◇▶►➤➔➜➝➞➡]/gu, ' ')
+    .replace(/([а-яіїєґё])([А-ЯІЇЄҐЁ])/g, '$1\n$2')
+    .replace(/(\d)([А-ЯІЇЄҐЁ])/g, '$1\n$2')
+    .replace(/([А-ЯІЇЄҐЁа-яіїєґё])((?:\+?38|8)?0\d{9})(?!\d)/g, '$1\n$2')
     .trim();
 
   if (!remainingText) return result;
@@ -509,8 +517,8 @@ export function parseSmartShippingText(rawText) {
       continue;
     }
 
-    // Explicit city prefix: "Місто Київ", "м.Київ", "с. Бородянка", "смт. Софіївська Борщагівка"
-    const cityPrefixMatch = /^(?:м\.|місто|г\.|город|смт\.?|с\.|село|населений\s+пункт|н\.п\.?)\s*[:.\-]?\s*(.+)$/i.exec(seg);
+    // Explicit city prefix: "Місто Київ", "м.Київ", "м Київ", "с. Бородянка", "смт. Софіївська Борщагівка"
+    const cityPrefixMatch = /^(?:м\.|м\s+|місто|г\.|г\s+|город|смт\.?|с\.|с\s+|село|населений\s+пункт|н\.п\.?)\s*[:.\-]?\s*(.+)$/i.exec(seg);
     if (cityPrefixMatch) {
       const tail = cityPrefixMatch[1].trim();
       if (tail && !isNoiseSegment(tail)) {
