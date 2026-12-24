@@ -51,7 +51,7 @@ export default function CartDrawer({
         style={{
           position: 'absolute',
           inset: 0,
-          background: 'rgba(10, 12, 16, 0.72)'
+          background: 'rgba(22, 26, 23, 0.55)'
         }}
       />
 
@@ -66,18 +66,18 @@ export default function CartDrawer({
           width: isMobile ? '100%' : 420,
           maxWidth: '100vw',
           height: '100%',
-          background: '#181B22',
-          borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
+          background: '#fbfcfa',
+          borderLeft: '1px solid rgba(22, 26, 23, 0.136)',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '-20px 0 60px rgba(0, 0, 0, 0.55)'
+          boxShadow: '-20px 0 60px rgba(22, 26, 23, 0.121)'
         }}
       >
         {/* Header */}
         <div
           style={{
             padding: '18px 20px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            borderBottom: '1px solid rgba(22, 26, 23, 0.136)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -90,8 +90,8 @@ export default function CartDrawer({
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                background: 'rgba(147, 162, 250, 0.14)',
-                color: '#93A2FA',
+                background: 'rgba(22, 26, 23, 0.084)',
+                color: '#161a17',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -100,10 +100,10 @@ export default function CartDrawer({
               <ShoppingBag size={18} />
             </div>
             <div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#F3F4F8', lineHeight: 1.2 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#161a17', lineHeight: 1.2 }}>
                 Кошик
               </div>
-              <div style={{ fontSize: 12, color: '#8D93A5', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: 14, color: '#4d554f', fontVariantNumeric: 'tabular-nums' }}>
                 {totalCount === 0
                   ? 'Поки порожній'
                   : `${totalCount} ${totalCount === 1 ? 'товар' : totalCount < 5 ? 'товари' : 'товарів'}`}
@@ -119,9 +119,9 @@ export default function CartDrawer({
               width: 34,
               height: 34,
               borderRadius: 999,
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              background: '#13151B',
-              color: '#B8BDCB',
+              border: '1px solid rgba(22, 26, 23, 0.17)',
+              background: '#f2f4f1',
+              color: '#3a423c',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -162,20 +162,20 @@ export default function CartDrawer({
                   width: 56,
                   height: 56,
                   borderRadius: 16,
-                  background: '#13151B',
-                  border: '1px solid rgba(255,255,255,0.06)',
+                  background: '#f2f4f1',
+                  border: '1px solid rgba(22, 26, 23, 0.102)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#8D93A5'
+                  color: '#4d554f'
                 }}
               >
                 <ShoppingBag size={24} />
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#F3F4F8' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#161a17' }}>
                 У кошику поки порожньо
               </div>
-              <div style={{ fontSize: 13, color: '#8D93A5', maxWidth: 240, lineHeight: 1.45 }}>
+              <div style={{ fontSize: 14, color: '#4d554f', maxWidth: 240, lineHeight: 1.45 }}>
                 Оберіть фігурку або 3D-виріб на вітрині, щоб оформити замовлення.
               </div>
             </div>
@@ -194,8 +194,8 @@ export default function CartDrawer({
                     gap: 12,
                     padding: 10,
                     borderRadius: 14,
-                    background: '#13151B',
-                    border: '1px solid rgba(255, 255, 255, 0.07)'
+                    background: '#f2f4f1',
+                    border: '1px solid rgba(22, 26, 23, 0.119)'
                   }}
                 >
                   <div
@@ -203,7 +203,7 @@ export default function CartDrawer({
                       width: 68,
                       height: 68,
                       borderRadius: 10,
-                      background: '#0F1117',
+                      background: '#f2f4f1',
                       overflow: 'hidden',
                       display: 'flex',
                       alignItems: 'center',
@@ -224,9 +224,9 @@ export default function CartDrawer({
                       <div style={{ minWidth: 0 }}>
                         <div
                           style={{
-                            fontSize: 13.5,
+                            fontSize: 14,
                             fontWeight: 700,
-                            color: '#F3F4F8',
+                            color: '#161a17',
                             lineHeight: 1.3,
                             display: '-webkit-box',
                             WebkitLineClamp: 2,
@@ -236,7 +236,7 @@ export default function CartDrawer({
                         >
                           {item.name}
                         </div>
-                        <div style={{ fontSize: 11.5, color: '#8D93A5', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ fontSize: 14, color: '#4d554f', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
                           {unit} ₴ / шт.
                         </div>
                       </div>
@@ -251,7 +251,7 @@ export default function CartDrawer({
                           borderRadius: 8,
                           border: 'none',
                           background: 'transparent',
-                          color: '#8D93A5',
+                          color: '#4d554f',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -270,8 +270,8 @@ export default function CartDrawer({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 6,
-                          background: '#181B22',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          background: '#fbfcfa',
+                          border: '1px solid rgba(22, 26, 23, 0.136)',
                           borderRadius: 999,
                           padding: '2px 4px'
                         }}
@@ -285,7 +285,7 @@ export default function CartDrawer({
                             borderRadius: 999,
                             border: 'none',
                             background: 'transparent',
-                            color: '#F3F4F8',
+                            color: '#161a17',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -294,7 +294,7 @@ export default function CartDrawer({
                         >
                           <Minus size={12} />
                         </button>
-                        <span style={{ minWidth: 18, textAlign: 'center', fontSize: 12.5, fontWeight: 700, color: '#F3F4F8', fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{ minWidth: 18, textAlign: 'center', fontSize: 14, fontWeight: 700, color: '#161a17', fontVariantNumeric: 'tabular-nums' }}>
                           {qty}
                         </span>
                         <button
@@ -306,7 +306,7 @@ export default function CartDrawer({
                             borderRadius: 999,
                             border: 'none',
                             background: 'transparent',
-                            color: '#F3F4F8',
+                            color: '#161a17',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -317,7 +317,7 @@ export default function CartDrawer({
                         </button>
                       </div>
 
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#93A2FA', fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: '#161a17', fontVariantNumeric: 'tabular-nums' }}>
                         {lineTotal} ₴
                       </div>
                     </div>
@@ -333,8 +333,8 @@ export default function CartDrawer({
           <div
             style={{
               padding: '16px 20px',
-              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-              background: '#151820',
+              borderTop: '1px solid rgba(22, 26, 23, 0.136)',
+              background: '#fbfcfa',
               display: 'flex',
               flexDirection: 'column',
               gap: 10
@@ -344,25 +344,25 @@ export default function CartDrawer({
             <div style={{
               padding: '9px 12px',
               borderRadius: 10,
-              background: subtotal >= 3000 ? 'rgba(74, 222, 128, 0.1)' : 'rgba(147, 162, 250, 0.08)',
-              border: subtotal >= 3000 ? '1px solid rgba(74, 222, 128, 0.28)' : '1px solid rgba(147, 162, 250, 0.2)',
+              background: subtotal >= 3000 ? 'rgba(19, 115, 90, 0.1)' : 'rgba(22, 26, 23, 0.048)',
+              border: subtotal >= 3000 ? '1px solid rgba(19, 115, 90, 0.28)' : '1px solid rgba(22, 26, 23, 0.12)',
               display: 'flex',
               flexDirection: 'column',
               gap: 6
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: subtotal >= 3000 ? '#4ADE80' : '#B8BDCB' }}>
-                <Truck size={14} style={{ color: subtotal >= 3000 ? '#4ADE80' : '#93A2FA', flexShrink: 0 }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, fontWeight: 600, color: subtotal >= 3000 ? '#0f6a50' : '#3a423c' }}>
+                <Truck size={14} style={{ color: subtotal >= 3000 ? '#0f6a50' : '#161a17', flexShrink: 0 }} />
                 <span>
                   {subtotal >= 3000
                     ? 'Безкоштовна доставка по Україні активована!'
                     : `До безкоштовної доставки ще ${3000 - subtotal} ₴`}
                 </span>
               </div>
-              <div style={{ height: 4, borderRadius: 999, background: 'rgba(255, 255, 255, 0.08)', overflow: 'hidden' }}>
+              <div style={{ height: 4, borderRadius: 999, background: 'rgba(22, 26, 23, 0.136)', overflow: 'hidden' }}>
                 <div style={{
                   height: '100%',
                   width: `${Math.min(100, Math.round((subtotal / 3000) * 100))}%`,
-                  background: subtotal >= 3000 ? '#4ADE80' : '#93A2FA',
+                  background: subtotal >= 3000 ? '#0f6a50' : '#161a17',
                   borderRadius: 999,
                   transition: 'width 0.25s ease'
                 }} />
@@ -370,8 +370,8 @@ export default function CartDrawer({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13.5, color: '#8D93A5', fontWeight: 500 }}>Разом до сплати</span>
-              <span style={{ fontSize: 22, fontWeight: 800, color: '#F3F4F8', fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ fontSize: 14, color: '#4d554f', fontWeight: 500 }}>Разом до сплати</span>
+              <span style={{ fontSize: 22, fontWeight: 800, color: '#161a17', fontVariantNumeric: 'tabular-nums' }}>
                 {subtotal} ₴
               </span>
             </div>
@@ -384,8 +384,8 @@ export default function CartDrawer({
                 height: 46,
                 borderRadius: 12,
                 border: 'none',
-                background: '#93A2FA',
-                color: '#13151B',
+                background: '#161a17',
+                color: '#f2f4f1',
                 fontSize: 14.5,
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -406,10 +406,10 @@ export default function CartDrawer({
                 width: '100%',
                 height: 38,
                 borderRadius: 10,
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                border: '1px solid rgba(22, 26, 23, 0.17)',
                 background: 'transparent',
-                color: '#B8BDCB',
-                fontSize: 13,
+                color: '#3a423c',
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: 'pointer'
               }}

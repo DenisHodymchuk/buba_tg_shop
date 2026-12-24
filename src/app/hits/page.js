@@ -1,652 +1,191 @@
 "use client";
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, Plus } from 'lucide-react';
 import StoreShell from '@/components/StoreShell';
+import ProductCard from '@/components/ProductCard';
 import { supabase } from '@/lib/supabase';
 import { parseProductSizes } from '@/lib/productSizes';
-import {
-  Flame, ArrowRight, ShoppingCart, Sparkles, Truck, ShieldCheck,
-  ChevronLeft, ChevronRight, Eye, Trophy
-} from 'lucide-react';
+import { photoEdge } from '@/lib/photoTone';
 
-function HitCard({ toy, rank, inCartQty, isMobile, onProductClick, addToCart }) {
-  const [hovered, setHovered] = useState(false);
+const NIGHT = { ink: '#fbfcfa', ground: '#12141e' };
+const SORTS = [['featured', 'Усі'], ['price_asc', 'Дешевші'], ['price_desc', 'Дорожчі']];
+
+const priceOf = (p) => (Number(p.price) || 0) * (1 - (Number(p.discount) || 0) / 100);
+
+/** Банер хітів: виріб на пів екрана, а тло сторінки продовжує тло його фото. */
+function HitsHero({ list, cartQty, addToCart, onOpen, onTone }) {
+  const [idx, setIdx] = useState(0);
   const [sizeIdx, setSizeIdx] = useState(0);
+  const [edges, setEdges] = useState({});
+  const toy = list[idx];
 
   const sizes = useMemo(() => parseProductSizes(toy), [toy]);
-  const activeSize = sizes[Math.min(sizeIdx, Math.max(0, sizes.length - 1))] || null;
-  const basePrice = activeSize ? activeSize.price : (Number(toy.price) || 0);
+  const size = sizes[Math.min(sizeIdx, Math.max(0, sizes.length - 1))] || null;
+  const base = size ? size.price : Number(toy.price) || 0;
   const hasDiscount = Number(toy.discount) > 0;
-  const finalPrice = Math.round(basePrice * (1 - (toy.discount || 0) / 100));
-  const isTop3 = rank <= 3;
+  const price = Math.round(base * (1 - (toy.discount || 0) / 100));
+  const edge = edges[toy.id];
+  const ground = edge?.dark ? edge.color : NIGHT.ground;
+  const qty = cartQty[toy.id] || 0;
+
+  useEffect(() => { onTone?.(NIGHT.ink, ground); }, [ground, onTone]);
+
+  const read = (id) => (e) => {
+    const t = photoEdge(e.currentTarget);
+    if (t) setEdges((m) => (m[id] ? m : { ...m, [id]: t }));
+  };
+  const pick = (i) => { setIdx(i); setSizeIdx(0); };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, delay: Math.min(rank * 0.04, 0.25) }}
-      onClick={() => onProductClick?.(toy)}
-      onMouseEnter={() => !isMobile && setHovered(true)}
-      onMouseLeave={() => !isMobile && setHovered(false)}
-      style={{
-        background: hovered ? '#1C2029' : '#181B22',
-        borderRadius: isMobile ? 16 : 20,
-        border: `1px solid ${
-          inCartQty > 0
-            ? 'rgba(147, 162, 250, 0.55)'
-            : hovered
-              ? 'rgba(147, 162, 250, 0.35)'
-              : isTop3
-                ? 'rgba(244, 169, 123, 0.22)'
-                : 'rgba(255, 255, 255, 0.08)'
-        }`,
-        padding: isMobile ? 10 : 14,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        cursor: 'pointer',
-        transition: 'background-color 0.2s ease, border-color 0.2s ease, transform 0.22s ease',
-        transform: hovered && !isMobile ? 'translateY(-3px)' : 'none',
-        boxShadow: isTop3 ? '0 10px 30px rgba(0, 0, 0, 0.28)' : 'none'
-      }}
-    >
-      {/* Image Stage */}
-      <div
-        style={{
-          position: 'relative',
-          aspectRatio: '1 / 1',
-          borderRadius: isMobile ? 12 : 14,
-          background: '#13151B',
-          overflow: 'hidden',
-          marginBottom: 12
-        }}
-      >
-        {toy.image_url && (
-          <img
-            src={toy.image_url}
-            alt={toy.name}
-            loading="lazy"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              transform: hovered && !isMobile ? 'scale(1.05)' : 'scale(1)',
-              transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)'
-            }}
-          />
-        )}
-
-        {/* Rank Badge */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            left: 10,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-            padding: '4px 9px',
-            borderRadius: 999,
-            background: isTop3 ? 'rgba(244, 169, 123, 0.92)' : 'rgba(24, 27, 34, 0.88)',
-            color: isTop3 ? '#13151B' : '#F3F4F8',
-            border: isTop3 ? 'none' : '1px solid rgba(255, 255, 255, 0.12)',
-            fontSize: 11,
-            fontWeight: 800,
-            fontVariantNumeric: 'tabular-nums'
-          }}
+    <section className="a3-hero a3-hits" style={{ backgroundColor: ground, color: NIGHT.ink }}>
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={toy.id}
+          className={`a3-hits__pic ${edge && !edge.dark ? 'is-framed' : ''}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.45 }}
         >
-          {isTop3 ? <Trophy size={11} /> : <Flame size={11} style={{ color: '#F4A97B' }} />}
-          <span>#{rank}</span>
-        </div>
+          {toy.image_url && <HeroPhoto src={toy.image_url} alt={toy.name} onLoad={read(toy.id)} />}
+        </motion.div>
+      </AnimatePresence>
 
-        {/* Discount Badge */}
-        {hasDiscount && (
-          <div
-            style={{
-              position: 'absolute',
-              top: 10,
-              right: 10,
-              padding: '4px 8px',
-              borderRadius: 999,
-              background: 'rgba(147, 162, 250, 0.92)',
-              color: '#13151B',
-              fontSize: 11,
-              fontWeight: 800,
-              fontVariantNumeric: 'tabular-nums'
-            }}
-          >
-            -{toy.discount}%
-          </div>
-        )}
-      </div>
-
-      {/* Info & Controls */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 2px' }}>
-        <div>
-          <div style={{ fontSize: 11, color: '#8D93A5', fontWeight: 500, marginBottom: 3 }}>
-            {toy.category || toy.plastic_type || '3D-виріб'}
-          </div>
-          <h3
-            style={{
-              fontSize: isMobile ? 14 : 16,
-              fontWeight: 700,
-              color: '#F3F4F8',
-              margin: 0,
-              lineHeight: 1.3,
-              minHeight: isMobile ? 36 : 42,
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden'
-            }}
-          >
-            {toy.name}
-          </h3>
-        </div>
-
-        {sizes.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-            {sizes.map((s, idx) => {
-              const isSel = idx === Math.min(sizeIdx, sizes.length - 1);
-              return (
-                <button
-                  key={`${s.label}-${idx}`}
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setSizeIdx(idx); }}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: 999,
-                    border: `1px solid ${isSel ? '#93A2FA' : 'rgba(255,255,255,0.12)'}`,
-                    background: isSel ? 'rgba(147, 162, 250, 0.18)' : 'rgba(255,255,255,0.03)',
-                    color: isSel ? '#F3F4F8' : '#8D93A5',
-                    fontSize: 11,
-                    fontWeight: isSel ? 700 : 500,
-                    cursor: 'pointer',
-                    fontVariantNumeric: 'tabular-nums'
-                  }}
-                >
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            marginTop: 4,
-            paddingTop: 10,
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
-            <span style={{ fontSize: isMobile ? 17 : 20, fontWeight: 800, color: hasDiscount ? '#F4A97B' : '#93A2FA' }}>
-              {finalPrice} ₴
-            </span>
-            {hasDiscount && (
-              <span style={{ fontSize: 12, color: '#8D93A5', textDecoration: 'line-through' }}>
-                {basePrice}
-              </span>
+      <div className="a3-hero__in">
+        <div className="a3-wrap">
+          <div className="a3-hits__txt">
+            <h1>Хіти</h1>
+            <h2>{toy.name}</h2>
+            {sizes.length > 0 && (
+              <div className="a3-poster__sizes" role="group" aria-label="Розмір">
+                {sizes.map((s, i) => (
+                  <button key={`${s.label}-${i}`} type="button" aria-pressed={s === size} onClick={() => setSizeIdx(i)}>{s.label}</button>
+                ))}
+              </div>
             )}
+            <div className="a3-hits__buy">
+              <span className="a3-hits__price">{price.toLocaleString('uk-UA')} ₴{hasDiscount && <s>{base.toLocaleString('uk-UA')} ₴</s>}</span>
+              <button type="button" className="a3-btn" style={{ background: '#f2b32a', color: '#1d1503' }} onClick={() => addToCart({ ...toy, selectedSize: size?.label || '', price: base })}>
+                {qty > 0 ? <><Check size={20} strokeWidth={3} />У кошику: {qty}</> : <><Plus size={20} strokeWidth={3} />В кошик</>}
+              </button>
+              <button type="button" className="a3-btn a3-btn--line" onClick={() => onOpen(toy)}>Детальніше</button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              addToCart?.({
-                ...toy,
-                selectedSize: activeSize?.label || '',
-                price: basePrice
-              });
-            }}
-            style={{
-              height: isMobile ? 34 : 36,
-              padding: isMobile ? '0 12px' : '0 15px',
-              borderRadius: 999,
-              border: '1px solid rgba(147, 162, 250, 0.4)',
-              background: inCartQty > 0 ? '#93A2FA' : 'rgba(147, 162, 250, 0.16)',
-              color: inCartQty > 0 ? '#13151B' : '#F3F4F8',
-              fontSize: 12.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <ShoppingCart size={13} />
-            <span>{inCartQty > 0 ? `У кошику (${inCartQty})` : 'В кошик'}</span>
-          </button>
+          {list.length > 1 && (
+            <div className="a3-hits__thumbs" role="group" aria-label="Обрати хіт">
+              {list.map((p, i) => (
+                <button key={p.id} type="button" aria-pressed={i === idx} aria-label={p.name} title={p.name} onClick={() => pick(i)}>
+                  {p.image_url && <img src={p.image_url} alt="" />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-    </motion.div>
+    </section>
   );
 }
 
-function HitsContent({ cart, addToCart, searchQuery, setSelectedProduct, isMobile }) {
+function HeroPhoto({ src, alt, onLoad }) {
+  const [plain, setPlain] = useState(false);
+  return (
+    <img
+      key={plain ? 'plain' : 'cors'}
+      src={src}
+      alt={alt}
+      crossOrigin={plain ? undefined : 'anonymous'}
+      onLoad={plain ? undefined : onLoad}
+      onError={() => setPlain(true)}
+    />
+  );
+}
+
+function HitsContent({ cart, addToCart, searchQuery, setSelectedProduct, setHeroInk }) {
   const [hits, setHits] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc'
-  const [spotlightIdx, setSpotlightIdx] = useState(0);
-  const [spotSizeIdx, setSpotSizeIdx] = useState(0);
+  const [sortBy, setSortBy] = useState('featured');
 
   useEffect(() => {
     let active = true;
     async function loadHits() {
-      if (!supabase) {
-        if (active) setLoading(false);
-        return;
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('products')
+          .select('*')
+          .eq('is_trending', true)
+          .order('created_at', { ascending: false });
+        if (active && !error && Array.isArray(data)) setHits(data.filter((p) => !p.is_hidden));
       }
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('is_trending', true)
-        .order('created_at', { ascending: false });
-
-      if (active) {
-        if (!error && Array.isArray(data)) {
-          setHits(data);
-        }
-        setLoading(false);
-      }
+      if (active) setLoading(false);
     }
     loadHits();
     return () => { active = false; };
   }, []);
 
-  const topSpotlight = useMemo(() => hits.slice(0, Math.min(3, hits.length)), [hits]);
-  const activeSpot = topSpotlight[spotlightIdx % Math.max(1, topSpotlight.length)] || null;
-  const spotSizes = useMemo(() => parseProductSizes(activeSpot), [activeSpot]);
-  const activeSpotSize = spotSizes[Math.min(spotSizeIdx, Math.max(0, spotSizes.length - 1))] || null;
-  const spotBasePrice = activeSpotSize ? activeSpotSize.price : (Number(activeSpot?.price) || 0);
-  const spotFinalPrice = Math.round(spotBasePrice * (1 - (activeSpot?.discount || 0) / 100));
+  const q = searchQuery.trim().toLowerCase();
+  const list = useMemo(() => {
+    const out = q ? hits.filter((p) => `${p.name || ''} ${p.category || ''}`.toLowerCase().includes(q)) : [...hits];
+    if (sortBy === 'price_asc') out.sort((a, b) => priceOf(a) - priceOf(b));
+    if (sortBy === 'price_desc') out.sort((a, b) => priceOf(b) - priceOf(a));
+    return out;
+  }, [hits, q, sortBy]);
 
-  useEffect(() => {
-    setSpotSizeIdx(0);
-  }, [activeSpot?.id]);
-
-  const filteredHits = useMemo(() => {
-    const q = (searchQuery || '').trim().toLowerCase();
-    const list = hits.filter(p =>
-      !q || p.name?.toLowerCase().includes(q) || p.category?.toLowerCase().includes(q)
-    );
-    if (sortBy === 'price_asc') {
-      return [...list].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
-    }
-    if (sortBy === 'price_desc') {
-      return [...list].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
-    }
-    return list;
-  }, [hits, searchQuery, sortBy]);
+  const cartQty = useMemo(() => {
+    const m = {};
+    (cart || []).forEach((i) => { m[i.id] = (m[i.id] || 0) + (i.quantity || 1); });
+    return m;
+  }, [cart]);
 
   return (
-    <div style={{ maxWidth: 1320, margin: '0 auto', padding: isMobile ? '14px 12px 44px' : '26px 24px 64px', display: 'flex', flexDirection: 'column', gap: isMobile ? 22 : 30 }}>
-      {/* Editorial Hero + #1 Spotlight */}
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : '1.15fr 0.85fr',
-          gap: isMobile ? 14 : 20,
-          alignItems: 'stretch'
-        }}
-      >
-        {/* Left: Editorial Banner */}
-        <div
-          style={{
-            position: 'relative',
-            borderRadius: 22,
-            background: 'linear-gradient(145deg, #181B24 0%, #13151B 100%)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            padding: isMobile ? '22px 18px' : '34px 36px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 20
-          }}
-        >
-          {/* Ambient Dusk Glow */}
-          <div
-            style={{
-              position: 'absolute',
-              top: -60,
-              right: -40,
-              width: 240,
-              height: 240,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(244, 169, 123, 0.16) 0%, rgba(147, 162, 250, 0.08) 45%, transparent 72%)',
-              pointerEvents: 'none'
-            }}
-          />
+    <>
+      {!q && (hits.length > 0 ? (
+        <HitsHero list={hits.slice(0, 4)} cartQty={cartQty} addToCart={addToCart} onOpen={setSelectedProduct} onTone={setHeroInk} />
+      ) : (
+        <section className="a3-hero a3-hits" aria-busy={loading} style={{ backgroundColor: NIGHT.ground, color: NIGHT.ink }}>
+          <div className="a3-hero__in"><div className="a3-wrap"><div className="a3-hits__txt">
+            <h1>Хіти</h1>
+            {!loading && <p style={{ fontSize: 19, margin: 0 }}>Добірка ще збирається. Подивіться весь каталог.</p>}
+            {!loading && <Link href="/catalog" className="a3-btn" style={{ background: '#f2b32a', color: '#1d1503', alignSelf: 'flex-start' }}>Відкрити каталог</Link>}
+          </div></div></div>
+        </section>
+      ))}
 
-          <div style={{ position: 'relative' }}>
-            <h1
-              style={{
-                fontSize: isMobile ? 26 : 36,
-                fontWeight: 800,
-                color: '#F3F4F8',
-                lineHeight: 1.15,
-                letterSpacing: '-0.025em',
-                margin: 0
-              }}
-            >
-              Найпопулярніші 3D-фігурки
-            </h1>
-
-            <p style={{ fontSize: isMobile ? 13.5 : 15, color: '#9EA5B8', lineHeight: 1.55, margin: '12px 0 0', maxWidth: 520 }}>
-              Моделі, які наші клієнти обирають найчастіше для подарунків та колекцій. Друкуємо з екологічного PLA у кількох розмірах.
-            </p>
-          </div>
-
-          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              <Link
-                href="/catalog"
-                style={{
-                  height: 40,
-                  padding: '0 18px',
-                  borderRadius: 11,
-                  background: '#93A2FA',
-                  color: '#13151B',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7
-                }}
-              >
-                <span>Весь каталог</span>
-                <ArrowRight size={15} />
-              </Link>
+      {(loading || hits.length > 0) && (
+        <section className="a3-wrap" style={{ paddingTop: q ? 40 : 'clamp(56px, 6vw, 84px)', paddingBottom: 40 }}>
+          <div className="a3-hits__bar">
+            <h2 className="a3-h2">{q ? 'Знайдені хіти' : 'Уся добірка'}</h2>
+            <div className="a3-pick" role="radiogroup" aria-label="Сортування">
+              {SORTS.map(([id, label]) => (
+                <label key={id}><input type="radio" name="hits-sort" checked={sortBy === id} onChange={() => setSortBy(id)} /><span>{label}</span></label>
+              ))}
             </div>
           </div>
-        </div>
-
-        {/* Right: Interactive Top-3 Spotlight */}
-        <div
-          style={{
-            borderRadius: 22,
-            background: '#181B22',
-            border: '1px solid rgba(147, 162, 250, 0.22)',
-            padding: isMobile ? 16 : 20,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 12
-          }}
-        >
-          {activeSpot ? (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#F4A97B' }}>
-                  <Trophy size={14} />
-                  <span>Лідер добірки #{(spotlightIdx % topSpotlight.length) + 1}</span>
-                </div>
-
-                {topSpotlight.length > 1 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => setSpotlightIdx(i => (i - 1 + topSpotlight.length) % topSpotlight.length)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 999,
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        background: '#13151B',
-                        color: '#F3F4F8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSpotlightIdx(i => (i + 1) % topSpotlight.length)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 999,
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        background: '#13151B',
-                        color: '#F3F4F8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div
-                onClick={() => setSelectedProduct?.(activeSpot)}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: isMobile ? '110px 1fr' : '150px 1fr',
-                  gap: 14,
-                  alignItems: 'center',
-                  cursor: 'pointer',
-                  background: '#13151B',
-                  borderRadius: 16,
-                  padding: 12,
-                  border: '1px solid rgba(255,255,255,0.06)'
-                }}
-              >
-                <div style={{ aspectRatio: '1 / 1', borderRadius: 12, overflow: 'hidden', background: '#0F1117' }}>
-                  {activeSpot.image_url && (
-                    <img
-                      src={activeSpot.image_url}
-                      alt={activeSpot.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-                  )}
-                </div>
-
-                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ fontSize: 11, color: '#8D93A5' }}>{activeSpot.category}</div>
-                  <div style={{ fontSize: isMobile ? 15 : 17, fontWeight: 700, color: '#F3F4F8', lineHeight: 1.25 }}>
-                    {activeSpot.name}
-                  </div>
-
-                  {spotSizes.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                      {spotSizes.map((s, idx) => {
-                        const isSel = idx === Math.min(spotSizeIdx, spotSizes.length - 1);
-                        return (
-                          <button
-                            key={s.label}
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); setSpotSizeIdx(idx); }}
-                            style={{
-                              padding: '2px 8px',
-                              borderRadius: 999,
-                              border: `1px solid ${isSel ? '#93A2FA' : 'rgba(255,255,255,0.12)'}`,
-                              background: isSel ? 'rgba(147, 162, 250, 0.18)' : 'transparent',
-                              color: isSel ? '#F3F4F8' : '#8D93A5',
-                              fontSize: 11,
-                              fontWeight: isSel ? 700 : 500,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {s.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#93A2FA', fontVariantNumeric: 'tabular-nums' }}>
-                    {spotFinalPrice} ₴
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => addToCart?.({ ...activeSpot, selectedSize: activeSpotSize?.label || '', price: spotBasePrice })}
-                  style={{
-                    flex: 1,
-                    height: 38,
-                    borderRadius: 10,
-                    border: 'none',
-                    background: 'rgba(147, 162, 250, 0.18)',
-                    color: '#F3F4F8',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6
-                  }}
-                >
-                  <ShoppingCart size={14} /> В кошик
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedProduct?.(activeSpot)}
-                  style={{
-                    height: 38,
-                    padding: '0 14px',
-                    borderRadius: 10,
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    background: '#13151B',
-                    color: '#B8BDCB',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Eye size={14} /> Детальніше
-                </button>
-              </div>
-            </>
+          {loading ? (
+            <div className="a3-shelf" aria-hidden="true">{[0, 1, 2, 3].map((i) => <div key={i} className="a3-skel" />)}</div>
+          ) : list.length === 0 ? (
+            <p style={{ fontSize: 18 }}>За цим запитом хітів немає. <Link href="/catalog" className="a3-link">Шукати в каталозі</Link></p>
           ) : (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8D93A5', fontSize: 13 }}>
-              Завантаження хітів...
+            <div className="a3-shelf">
+              {list.map((toy) => (
+                <ProductCard key={toy.id} toy={toy} inCartQty={cartQty[toy.id] || 0} onProductClick={setSelectedProduct} addToCart={addToCart} />
+              ))}
             </div>
           )}
-        </div>
-      </section>
-
-      {/* Toolbar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h2 style={{ fontSize: isMobile ? 19 : 22, fontWeight: 800, color: '#F3F4F8', margin: 0 }}>
-            Топ-добірка хітів
-          </h2>
-          <span
-            style={{
-              padding: '3px 10px',
-              borderRadius: 999,
-              background: 'rgba(147, 162, 250, 0.14)',
-              color: '#93A2FA',
-              fontSize: 12,
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums'
-            }}
-          >
-            {filteredHits.length}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, background: '#181B22', padding: 4, borderRadius: 999, border: '1px solid rgba(255,255,255,0.08)' }}>
-          {[
-            { id: 'featured', label: 'За рейтингом' },
-            { id: 'price_asc', label: 'Дешевші' },
-            { id: 'price_desc', label: 'Дорожчі' }
-          ].map(tab => {
-            const active = sortBy === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSortBy(tab.id)}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: 999,
-                  border: 'none',
-                  background: active ? '#93A2FA' : 'transparent',
-                  color: active ? '#13151B' : '#8D93A5',
-                  fontSize: 12,
-                  fontWeight: active ? 700 : 500,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Balanced 3-Column (Desktop) / 2-Column (Mobile) Showcase Grid */}
-      {loading ? (
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)', gap: isMobile ? 10 : 18 }}>
-          {[1, 2, 3, 4, 5, 6].map(n => (
-            <div key={n} style={{ height: isMobile ? 270 : 380, borderRadius: 18, background: '#181B22', opacity: 0.6 }} />
-          ))}
-        </div>
-      ) : filteredHits.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)', gap: isMobile ? 10 : 18 }}>
-          {filteredHits.map((toy, idx) => {
-            const qty = (cart || [])
-              .filter(item => item.id === toy.id)
-              .reduce((sum, item) => sum + (item.quantity || 1), 0);
-            return (
-              <HitCard
-                key={toy.id}
-                toy={toy}
-                rank={idx + 1}
-                inCartQty={qty}
-                isMobile={isMobile}
-                onProductClick={setSelectedProduct}
-                addToCart={addToCart}
-              />
-            );
-          })}
-        </div>
-      ) : (
-        <div style={{ padding: 40, textAlign: 'center', background: '#181B22', borderRadius: 18, border: '1px solid rgba(255,255,255,0.08)', color: '#8D93A5' }}>
-          Поки що за вашим запитом хітів не знайдено.
-        </div>
+          <div style={{ marginTop: 40, display: 'flex', justifyContent: 'center' }}>
+            <Link href="/catalog" className="a3-btn">Увесь каталог</Link>
+          </div>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
 export default function HitsPage() {
   return (
-    <StoreShell>
-      {({ cart, addToCart, searchQuery, setSelectedProduct, isMobile }) => (
-        <HitsContent
-          cart={cart}
-          addToCart={addToCart}
-          searchQuery={searchQuery}
-          setSelectedProduct={setSelectedProduct}
-          isMobile={isMobile}
-        />
-      )}
+    <StoreShell overHero tone={NIGHT}>
+      {(shop) => <HitsContent {...shop} />}
     </StoreShell>
   );
 }

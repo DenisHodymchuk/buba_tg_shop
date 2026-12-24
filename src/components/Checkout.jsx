@@ -245,34 +245,34 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
           position: 'fixed',
           inset: 0,
           zIndex: 2000,
-          background: '#13151B',
+          background: '#f2f4f1',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           padding: '40px 20px',
           textAlign: 'center',
-          color: '#F3F4F8'
+          color: '#161a17'
         }}
       >
         <div style={{
           width: 72,
           height: 72,
           borderRadius: '50%',
-          background: 'rgba(147, 162, 250, 0.14)',
+          background: 'rgba(22, 26, 23, 0.084)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#93A2FA',
+          color: '#161a17',
           marginBottom: 24,
-          border: '1px solid rgba(147, 162, 250, 0.35)'
+          border: '1px solid rgba(22, 26, 23, 0.21)'
         }}>
           <Check size={34} strokeWidth={2.5} />
         </div>
 
-        <h2 style={{ fontSize: 26, fontWeight: 700, color: '#F3F4F8', marginBottom: 8 }}>Замовлення прийнято</h2>
-        <p style={{ color: '#8D93A5', fontSize: 13, marginBottom: 4 }}>Номер вашого замовлення:</p>
-        <div style={{ fontSize: 18, fontWeight: 700, color: '#93A2FA', marginBottom: 20, fontFamily: 'monospace' }}>
+        <h2 style={{ fontSize: 49, fontWeight: 700, color: '#161a17', marginBottom: 8 }}>Замовлення прийнято</h2>
+        <p style={{ color: '#4d554f', fontSize: 14, marginBottom: 4 }}>Номер вашого замовлення:</p>
+        <div style={{ fontSize: 18, fontWeight: 700, color: '#161a17', marginBottom: 20, fontFamily: 'monospace' }}>
           {orderNumber}
         </div>
 
@@ -284,11 +284,11 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               style={{
                 padding: '10px 20px',
                 borderRadius: 12,
-                background: 'rgba(147, 162, 250, 0.14)',
-                color: '#93A2FA',
+                background: 'rgba(22, 26, 23, 0.084)',
+                color: '#161a17',
                 fontWeight: 600,
-                fontSize: 13,
-                border: '1px solid rgba(147, 162, 250, 0.32)',
+                fontSize: 14,
+                border: '1px solid rgba(22, 26, 23, 0.192)',
                 marginBottom: 20
               }}
             >
@@ -305,10 +305,10 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               style={{
                 width: '100%',
                 maxWidth: 420,
-                background: '#181B22',
+                background: '#fbfcfa',
                 borderRadius: 16,
                 padding: 20,
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(22, 26, 23, 0.136)',
                 marginBottom: 20,
                 textAlign: 'left',
                 overflow: 'hidden'
@@ -316,13 +316,13 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                 <div>
-                  <div style={{ fontSize: 11, color: '#8D93A5', fontWeight: 500, marginBottom: 6 }}>
+                  <div style={{ fontSize: 14, color: '#4d554f', fontWeight: 500, marginBottom: 6 }}>
                     {paymentMethod === 'card_transfer' ? 'Реквізити для повної оплати:' : 'Реквізити для передоплати 50%:'}
                   </div>
-                  <div style={{ fontSize: 17, fontWeight: 700, color: '#F3F4F8', marginBottom: 4, fontFamily: 'monospace' }}>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: '#161a17', marginBottom: 4, fontFamily: 'monospace' }}>
                     4441 1110 5788 6511
                   </div>
-                  <div style={{ fontSize: 12.5, color: '#93A2FA', fontWeight: 500 }}>Годимчук Денис Д.</div>
+                  <div style={{ fontSize: 14, color: '#161a17', fontWeight: 500 }}>Годимчук Денис Д.</div>
                 </div>
                 <button
                   type="button"
@@ -332,12 +332,12 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                     setTimeout(() => setCopied(false), 2000);
                   }}
                   style={{
-                    background: copied ? 'rgba(147, 162, 250, 0.2)' : '#13151B',
-                    border: '1px solid rgba(147, 162, 250, 0.35)',
+                    background: copied ? 'rgba(22, 26, 23, 0.12)' : '#f2f4f1',
+                    border: '1px solid rgba(22, 26, 23, 0.21)',
                     borderRadius: 8,
                     padding: '6px 12px',
-                    color: '#93A2FA',
-                    fontSize: 11.5,
+                    color: '#161a17',
+                    fontSize: 14,
                     fontWeight: 600,
                     cursor: 'pointer'
                   }}
@@ -345,7 +345,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                   {copied ? 'Скопійовано ✓' : 'Копіювати'}
                 </button>
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#F4A97B', paddingTop: 12, borderTop: '1px solid rgba(255, 255, 255, 0.07)' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#b83622', paddingTop: 12, borderTop: '1px solid rgba(22, 26, 23, 0.119)' }}>
                 Сума до сплати зараз: {paymentMethod === 'card_transfer' ? finalAmount.toFixed(0) : (finalAmount * 0.5).toFixed(0)} ₴
               </div>
             </motion.div>
@@ -370,8 +370,8 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                 height: 44,
                 borderRadius: 11,
                 border: 'none',
-                background: '#93A2FA',
-                color: '#13151B',
+                background: '#161a17',
+                color: '#f2f4f1',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
@@ -392,11 +392,11 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               width: '100%',
               height: 42,
               borderRadius: 11,
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              background: '#181B22',
-              color: '#F3F4F8',
+              border: '1px solid rgba(22, 26, 23, 0.136)',
+              background: '#fbfcfa',
+              color: '#161a17',
               fontWeight: 600,
-              fontSize: 13.5,
+              fontSize: 14,
               cursor: 'pointer'
             }}
           >
@@ -412,7 +412,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
       position: 'fixed',
       inset: 0,
       zIndex: 2000,
-      background: 'rgba(10, 12, 16, 0.78)',
+      background: 'rgba(22, 26, 23, 0.55)',
       backdropFilter: 'blur(12px)',
       display: 'flex',
       justifyContent: 'flex-end'
@@ -427,13 +427,13 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
           width: '100%',
           maxWidth: 520,
           height: '100%',
-          background: '#13151B',
-          borderLeft: '1px solid rgba(255, 255, 255, 0.08)',
+          background: '#f2f4f1',
+          borderLeft: '1px solid rgba(22, 26, 23, 0.136)',
           display: 'flex',
           flexDirection: 'column',
           overflowY: 'auto',
           overflowX: 'hidden',
-          color: '#F3F4F8'
+          color: '#161a17'
         }}
       >
         {/* Header */}
@@ -442,9 +442,9 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
           top: 0,
           zIndex: 10,
           padding: '14px 20px',
-          background: 'rgba(19, 21, 27, 0.92)',
+          background: 'rgba(242, 244, 241, 0.92)',
           backdropFilter: 'blur(16px)',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.07)',
+          borderBottom: '1px solid rgba(22, 26, 23, 0.119)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -458,9 +458,9 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                 width: 34,
                 height: 34,
                 borderRadius: 9,
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                background: '#181B22',
-                color: '#F3F4F8',
+                border: '1px solid rgba(22, 26, 23, 0.136)',
+                background: '#fbfcfa',
+                color: '#161a17',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -470,14 +470,14 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               <ChevronLeft size={18} />
             </button>
             <div>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: '#F3F4F8', lineHeight: 1.2, margin: 0 }}>Оформлення замовлення</h2>
-              <p style={{ fontSize: 11.5, color: '#8D93A5', margin: 0 }}>Перевірте товари та вкажіть відділення доставки</p>
+              <h2 style={{ fontSize: 30, fontWeight: 700, color: '#161a17', lineHeight: 1.2, margin: 0 }}>Оформлення замовлення</h2>
+              <p style={{ fontSize: 14, color: '#4d554f', margin: 0 }}>Перевірте товари та вкажіть відділення доставки</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', color: '#8D93A5', cursor: 'pointer', padding: 4 }}
+            style={{ background: 'transparent', border: 'none', color: '#4d554f', cursor: 'pointer', padding: 4 }}
           >
             <X size={18} />
           </button>
@@ -492,39 +492,39 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
         }}>
           {/* Cart Items */}
           <section>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#8D93A5', marginBottom: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#4d554f', marginBottom: 10 }}>
               Товари в кошику ({items.reduce((s, i) => s + (i.quantity || 1), 0)} шт.)
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {items.map((item, idx) => (
                 <div key={idx} style={{
-                  background: '#181B22',
-                  border: '1px solid rgba(255, 255, 255, 0.07)',
+                  background: '#fbfcfa',
+                  border: '1px solid rgba(22, 26, 23, 0.119)',
                   borderRadius: 12,
                   padding: 10,
                   display: 'flex',
                   gap: 12,
                   alignItems: 'center'
                 }}>
-                  <div style={{ width: 52, height: 52, background: '#13151B', borderRadius: 9, overflow: 'hidden', flexShrink: 0 }}>
+                  <div style={{ width: 52, height: 52, background: '#f2f4f1', borderRadius: 9, overflow: 'hidden', flexShrink: 0 }}>
                     {item.image_url && <img src={item.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h4 style={{ fontSize: 13, fontWeight: 600, color: '#F3F4F8', margin: '0 0 6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <h4 style={{ fontSize: 14, fontWeight: 600, color: '#161a17', margin: '0 0 6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {item.name}
                     </h4>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, background: '#13151B', border: '1px solid rgba(255, 255, 255, 0.07)', borderRadius: 8, height: 28 }}>
-                        <button type="button" onClick={() => onUpdateQuantity(idx, -1)} style={{ width: 26, height: '100%', border: 'none', background: 'transparent', color: '#8D93A5', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={12} /></button>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: '#F3F4F8', minWidth: 20, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{item.quantity || 1}</span>
-                        <button type="button" onClick={() => onUpdateQuantity(idx, 1)} style={{ width: 26, height: '100%', border: 'none', background: 'transparent', color: '#93A2FA', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={12} /></button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, background: '#f2f4f1', border: '1px solid rgba(22, 26, 23, 0.119)', borderRadius: 8, height: 28 }}>
+                        <button type="button" onClick={() => onUpdateQuantity(idx, -1)} style={{ width: 26, height: '100%', border: 'none', background: 'transparent', color: '#4d554f', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={12} /></button>
+                        <span style={{ fontSize: 14, fontWeight: 600, color: '#161a17', minWidth: 20, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{item.quantity || 1}</span>
+                        <button type="button" onClick={() => onUpdateQuantity(idx, 1)} style={{ width: 26, height: '100%', border: 'none', background: 'transparent', color: '#161a17', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={12} /></button>
                       </div>
-                      <div style={{ fontSize: 14.5, fontWeight: 700, color: '#F3F4F8', fontVariantNumeric: 'tabular-nums' }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 700, color: '#161a17', fontVariantNumeric: 'tabular-nums' }}>
                         {(item.price * (1 - (item.discount || 0) / 100) * (item.quantity || 1)).toFixed(0)} ₴
                       </div>
                     </div>
                   </div>
-                  <button type="button" onClick={() => onRemove(idx)} style={{ color: '#E66B72', border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}>
+                  <button type="button" onClick={() => onRemove(idx)} style={{ color: '#b83622', border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }}>
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -534,19 +534,19 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
 
           {/* Bonuses */}
           <section style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 12,
             padding: 14
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(244, 169, 123, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F4A97B' }}>
+                <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(184, 54, 34, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b83622' }}>
                   <Coins size={16} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#F3F4F8' }}>Бонусні монети</div>
-                  <div style={{ fontSize: 11, color: '#8D93A5' }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#161a17' }}>Бонусні монети</div>
+                  <div style={{ fontSize: 14, color: '#4d554f' }}>
                     {bonuses > 0 ? `Доступно: ${bonuses} монет (1 монета = 1 ₴)` : 'Кешбек монетами нараховується після замовлення'}
                   </div>
                 </div>
@@ -560,12 +560,12 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                   }}
                   style={{
                     width: 38, height: 21, borderRadius: 999,
-                    background: useBonuses ? '#93A2FA' : '#13151B',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    background: useBonuses ? '#161a17' : '#f2f4f1',
+                    border: '1px solid rgba(22, 26, 23, 0.17)',
                     position: 'relative', cursor: 'pointer'
                   }}
                 >
-                  <div style={{ position: 'absolute', top: 2, left: useBonuses ? 19 : 2, width: 15, height: 15, background: useBonuses ? '#13151B' : '#8D93A5', borderRadius: '50%', transition: 'all 0.2s' }} />
+                  <div style={{ position: 'absolute', top: 2, left: useBonuses ? 19 : 2, width: 15, height: 15, background: useBonuses ? '#f2f4f1' : '#4d554f', borderRadius: '50%', transition: 'all 0.2s' }} />
                 </button>
               )}
             </div>
@@ -578,11 +578,11 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                   value={bonusInput}
                   onChange={(e) => setBonusInput(e.target.value.replace(/\D/g, ''))}
                   style={{
-                    width: '100%', background: '#13151B', border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: 9, padding: '8px 12px', color: '#F3F4F8', fontSize: 13, outline: 'none'
+                    width: '100%', background: '#f2f4f1', border: '1px solid rgba(22, 26, 23, 0.17)',
+                    borderRadius: 9, padding: '8px 12px', color: '#161a17', fontSize: 14, outline: 'none'
                   }}
                 />
-                <div style={{ fontSize: 11.5, color: '#93A2FA', fontWeight: 500 }}>
+                <div style={{ fontSize: 14, color: '#161a17', fontWeight: 500 }}>
                   {bonusDiscount > 0 ? `Знижка: −${bonusDiscount.toFixed(0)} ₴ (до 10% вартості)` : 'Вкажіть кількість монет'}
                 </div>
               </div>
@@ -591,7 +591,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
 
           {/* Payment */}
           <section>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#8D93A5', marginBottom: 8 }}>Спосіб оплати</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#4d554f', marginBottom: 8 }}>Спосіб оплати</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <SelectorItem
                 active={paymentMethod === 'card_transfer'}
@@ -613,11 +613,11 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
           {/* Delivery */}
           <section>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#8D93A5' }}>Служба доставки</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#4d554f' }}>Служба доставки</span>
               <span style={{
-                fontSize: 11,
+                fontSize: 14,
                 fontWeight: 600,
-                color: total >= 3000 ? '#4ADE80' : '#93A2FA'
+                color: total >= 3000 ? '#0f6a50' : '#161a17'
               }}>
                 {total >= 3000 ? 'Безкоштовна доставка по Україні!' : 'Від 3 000 ₴ — доставка безкоштовна'}
               </span>
@@ -663,7 +663,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
 
           {/* Receiver Details */}
           <section>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#8D93A5', marginBottom: 8 }}>Дані отримувача</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#4d554f', marginBottom: 8 }}>Дані отримувача</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <Input icon={<User size={15} />} placeholder="Ім'я" value={formData.firstName} onChange={v => setFormData({ ...formData, firstName: v })} />
@@ -692,7 +692,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                       value={cityQuery || formData.city}
                       onChange={v => { setCityQuery(v); setShowCityResults(true); }}
                     />
-                    {loadingCities && <Loader2 size={15} className="animate-spin" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#93A2FA' }} />}
+                    {loadingCities && <Loader2 size={15} className="animate-spin" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#161a17' }} />}
 
                     <AnimatePresence>
                       {showCityResults && cities.length > 0 && (
@@ -700,7 +700,7 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                           initial={{ opacity: 0, y: -6 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -6 }}
-                          style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, background: '#181B22', borderRadius: 11, border: '1px solid rgba(255, 255, 255, 0.1)', marginTop: 4, maxHeight: 190, overflowY: 'auto', boxShadow: '0 14px 34px rgba(0,0,0,0.6)' }}
+                          style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, background: '#fbfcfa', borderRadius: 11, border: '1px solid rgba(22, 26, 23, 0.17)', marginTop: 4, maxHeight: 190, overflowY: 'auto', boxShadow: '0 14px 34px rgba(22, 26, 23, 0.132)' }}
                         >
                           {cities.map((city) => (
                             <button
@@ -711,9 +711,9 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                                 setCityQuery(city.Description);
                                 setShowCityResults(false);
                               }}
-                              style={{ width: '100%', padding: '10px 14px', textAlign: 'left', background: 'transparent', border: 'none', color: '#F3F4F8', fontSize: 13, borderBottom: '1px solid rgba(255, 255, 255, 0.05)', cursor: 'pointer' }}
+                              style={{ width: '100%', padding: '10px 14px', textAlign: 'left', background: 'transparent', border: 'none', color: '#161a17', fontSize: 14, borderBottom: '1px solid rgba(22, 26, 23, 0.085)', cursor: 'pointer' }}
                             >
-                              {city.Description} <span style={{ color: '#8D93A5', fontSize: 11.5 }}>({city.AreaDescription})</span>
+                              {city.Description} <span style={{ color: '#4d554f', fontSize: 14 }}>({city.AreaDescription})</span>
                             </button>
                           ))}
                         </motion.div>
@@ -737,10 +737,10 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                             initial={{ opacity: 0, y: -6 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -6 }}
-                            style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 90, background: '#181B22', borderRadius: 11, border: '1px solid rgba(255, 255, 255, 0.1)', marginTop: 4, maxHeight: 220, overflowY: 'auto', boxShadow: '0 14px 34px rgba(0,0,0,0.6)' }}
+                            style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 90, background: '#fbfcfa', borderRadius: 11, border: '1px solid rgba(22, 26, 23, 0.17)', marginTop: 4, maxHeight: 220, overflowY: 'auto', boxShadow: '0 14px 34px rgba(22, 26, 23, 0.132)' }}
                           >
                             {loadingWarehouses ? (
-                              <div style={{ padding: 16, textAlign: 'center', color: '#8D93A5', fontSize: 12.5 }}>Завантаження відділень…</div>
+                              <div style={{ padding: 16, textAlign: 'center', color: '#4d554f', fontSize: 14 }}>Завантаження відділень…</div>
                             ) : filteredWarehouses.length > 0 ? (
                               filteredWarehouses.map((wh) => (
                                 <button
@@ -751,13 +751,13 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                                     setWarehouseQuery(wh.Description);
                                     setShowWarehouseResults(false);
                                   }}
-                                  style={{ width: '100%', padding: '10px 14px', textAlign: 'left', background: 'transparent', border: 'none', color: '#F3F4F8', fontSize: 12, borderBottom: '1px solid rgba(255, 255, 255, 0.05)', cursor: 'pointer', lineHeight: 1.35 }}
+                                  style={{ width: '100%', padding: '10px 14px', textAlign: 'left', background: 'transparent', border: 'none', color: '#161a17', fontSize: 14, borderBottom: '1px solid rgba(22, 26, 23, 0.085)', cursor: 'pointer', lineHeight: 1.35 }}
                                 >
                                   {wh.Description}
                                 </button>
                               ))
                             ) : (
-                              <div style={{ padding: 16, textAlign: 'center', color: '#8D93A5', fontSize: 12.5 }}>Відділення не знайдено</div>
+                              <div style={{ padding: 16, textAlign: 'center', color: '#4d554f', fontSize: 14 }}>Відділення не знайдено</div>
                             )}
                           </motion.div>
                         )}
@@ -798,15 +798,15 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               ) : (
                 <div style={{
                   padding: '11px 14px',
-                  background: 'rgba(147, 162, 250, 0.1)',
-                  border: '1px solid rgba(147, 162, 250, 0.28)',
+                  background: 'rgba(22, 26, 23, 0.06)',
+                  border: '1px solid rgba(22, 26, 23, 0.168)',
                   borderRadius: 10,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 10
                 }}>
-                  <MapPin size={16} color="#93A2FA" />
-                  <div style={{ fontSize: 13, color: '#F3F4F8', fontWeight: 500 }}>м. Хмельницький, ТЦ Дитячий світ</div>
+                  <MapPin size={16} color="#161a17" />
+                  <div style={{ fontSize: 14, color: '#161a17', fontWeight: 500 }}>м. Хмельницький, ТЦ Дитячий світ</div>
                 </div>
               )}
 
@@ -817,12 +817,12 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                 style={{
                   width: '100%',
                   height: 76,
-                  background: '#181B22',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  background: '#fbfcfa',
+                  border: '1px solid rgba(22, 26, 23, 0.136)',
                   borderRadius: 10,
                   padding: '10px 12px',
-                  color: '#F3F4F8',
-                  fontSize: 13.5,
+                  color: '#161a17',
+                  fontSize: 14,
                   outline: 'none',
                   resize: 'none'
                 }}
@@ -836,26 +836,26 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
                   alignItems: 'center',
                   gap: 10,
                   padding: '10px 12px',
-                  background: '#181B22',
-                  border: '1px solid rgba(255, 255, 255, 0.07)',
+                  background: '#fbfcfa',
+                  border: '1px solid rgba(22, 26, 23, 0.119)',
                   borderRadius: 10,
-                  color: '#F3F4F8',
+                  color: '#161a17',
                   cursor: 'pointer'
                 }}
               >
                 <div style={{
                   width: 16,
                   height: 16,
-                  border: '1.5px solid #93A2FA',
+                  border: '1.5px solid #161a17',
                   borderRadius: 4,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  background: formData.noCall ? '#93A2FA' : 'transparent'
+                  background: formData.noCall ? '#161a17' : 'transparent'
                 }}>
-                  {formData.noCall && <Check size={11} style={{ color: '#13151B', strokeWidth: 3 }} />}
+                  {formData.noCall && <Check size={11} style={{ color: '#f2f4f1', strokeWidth: 3 }} />}
                 </div>
-                <span style={{ fontSize: 12.5, fontWeight: 500 }}>Не телефонувати для підтвердження</span>
+                <span style={{ fontSize: 14, fontWeight: 500 }}>Не телефонувати для підтвердження</span>
               </button>
             </div>
           </section>
@@ -866,18 +866,18 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
           position: isKeyboardOpen ? 'relative' : 'sticky',
           bottom: 0,
           padding: '14px 20px 20px',
-          background: 'rgba(24, 27, 34, 0.96)',
+          background: 'rgba(242, 244, 241, 0.96)',
           backdropFilter: 'blur(16px)',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          borderTop: '1px solid rgba(22, 26, 23, 0.136)',
           display: 'flex',
           flexDirection: 'column',
           gap: 12
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
-            <span style={{ color: '#8D93A5' }}>Доставка:</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 14 }}>
+            <span style={{ color: '#4d554f' }}>Доставка:</span>
             <span style={{
               fontWeight: 600,
-              color: deliveryMethod === 'pickup' || (!deliveryMethod.startsWith('international_') && total >= 3000) ? '#4ADE80' : '#B8BDCB'
+              color: deliveryMethod === 'pickup' || (!deliveryMethod.startsWith('international_') && total >= 3000) ? '#0f6a50' : '#3a423c'
             }}>
               {deliveryMethod === 'pickup'
                 ? 'Безкоштовно (самовивіз)'
@@ -889,9 +889,9 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
             </span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontSize: 13, color: '#8D93A5', fontWeight: 500 }}>Разом до сплати:</span>
-            <span style={{ fontSize: 22, color: '#F3F4F8', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-              {total.toFixed(0)} <span style={{ fontSize: 14, color: '#93A2FA', fontWeight: 500 }}>₴</span>
+            <span style={{ fontSize: 14, color: '#4d554f', fontWeight: 500 }}>Разом до сплати:</span>
+            <span style={{ fontSize: 22, color: '#161a17', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+              {total.toFixed(0)} <span style={{ fontSize: 14, color: '#161a17', fontWeight: 500 }}>₴</span>
             </span>
           </div>
           <button
@@ -903,8 +903,8 @@ export default function Checkout({ items, onClose, onUpdateQuantity, onRemove, b
               height: 44,
               borderRadius: 11,
               border: 'none',
-              background: isSubmitting ? '#2A2F3D' : '#93A2FA',
-              color: '#13151B',
+              background: isSubmitting ? '#dfe4df' : '#161a17',
+              color: '#f2f4f1',
               fontWeight: 600,
               fontSize: 14,
               cursor: isSubmitting ? 'not-allowed' : 'pointer',
@@ -929,8 +929,8 @@ function SelectorItem({ active, onClick, icon, title, sub }) {
         padding: '11px 13px',
         borderRadius: 11,
         textAlign: 'left',
-        background: active ? 'rgba(147, 162, 250, 0.12)' : '#181B22',
-        border: active ? '1px solid rgba(147, 162, 250, 0.42)' : '1px solid rgba(255, 255, 255, 0.07)',
+        background: active ? 'rgba(22, 26, 23, 0.072)' : '#fbfcfa',
+        border: active ? '1px solid rgba(22, 26, 23, 0.252)' : '1px solid rgba(22, 26, 23, 0.119)',
         display: 'flex',
         alignItems: 'center',
         gap: 12,
@@ -942,30 +942,30 @@ function SelectorItem({ active, onClick, icon, title, sub }) {
         width: 34,
         height: 34,
         borderRadius: 9,
-        background: active ? 'rgba(147, 162, 250, 0.2)' : '#13151B',
+        background: active ? 'rgba(22, 26, 23, 0.12)' : '#f2f4f1',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        color: active ? '#93A2FA' : '#8D93A5',
+        color: active ? '#161a17' : '#4d554f',
         flexShrink: 0
       }}>
         {icon}
       </div>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: '#F3F4F8' }}>{title}</div>
-        <div style={{ fontSize: 11, color: '#8D93A5', marginTop: 1 }}>{sub}</div>
+        <div style={{ fontSize: 14, fontWeight: 600, color: '#161a17' }}>{title}</div>
+        <div style={{ fontSize: 14, color: '#4d554f', marginTop: 1 }}>{sub}</div>
       </div>
       <div style={{
         width: 16,
         height: 16,
         borderRadius: '50%',
-        border: `1.5px solid ${active ? '#93A2FA' : 'rgba(255, 255, 255, 0.2)'}`,
+        border: `1.5px solid ${active ? '#161a17' : 'rgba(22, 26, 23, 0.34)'}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         flexShrink: 0
       }}>
-        {active && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#93A2FA' }} />}
+        {active && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#161a17' }} />}
       </div>
     </button>
   );
@@ -974,7 +974,7 @@ function SelectorItem({ active, onClick, icon, title, sub }) {
 function Input({ icon, placeholder, value, onChange, onFocus }) {
   return (
     <div style={{ flex: 1, position: 'relative' }}>
-      {icon && <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#8D93A5', pointerEvents: 'none' }}>{icon}</div>}
+      {icon && <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#4d554f', pointerEvents: 'none' }}>{icon}</div>}
       <input
         type="text"
         placeholder={placeholder}
@@ -984,12 +984,12 @@ function Input({ icon, placeholder, value, onChange, onFocus }) {
         style={{
           width: '100%',
           height: 38,
-          background: '#181B22',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: '#fbfcfa',
+          border: '1px solid rgba(22, 26, 23, 0.136)',
           borderRadius: 10,
           padding: `0 12px 0 ${icon ? 36 : 12}px`,
-          color: '#F3F4F8',
-          fontSize: 13.5,
+          color: '#161a17',
+          fontSize: 14,
           outline: 'none'
         }}
       />

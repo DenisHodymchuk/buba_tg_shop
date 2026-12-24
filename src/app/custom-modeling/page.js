@@ -1,200 +1,127 @@
 "use client";
-import React from 'react';
-import { motion } from 'framer-motion';
-import { ChevronLeft, PenTool, Ruler, FileImage, Camera, CheckCircle2, Settings } from 'lucide-react';
-import Link from 'next/link';
+import React, { useMemo, useState } from 'react';
+import StoreShell from '@/components/StoreShell';
+import CompareCut from '@/components/CompareCut';
+
+const TELEGRAM = 'https://t.me/ande_3d_manager';
+const TONE = { ink: '#0b1b2b', ground: '#7db0e2' };
+
+const HAVE = ['Фото', 'Заміри', 'Креслення', 'STL-файл', 'Лише ідея'];
+const KINDS = [
+  { name: 'Фігурка', render: 'bear' },
+  { name: 'Деталь або запчастина', render: 'gear' },
+  { name: 'Органайзер чи підставка', render: 'org' },
+  { name: 'Декор', render: 'vase' },
+  { name: 'Подарунок', render: 'ball' }
+];
+const COLORS = [
+  ['Жовтий', '#f2b32a'], ['Червоний', '#dc4630'], ['Зелений', '#13735a'], ['Блакитний', '#7db0e2'],
+  ['Рожевий', '#ec95b1'], ['Білий', '#dcdfd8'], ['Чорний', '#40474c']
+];
+
+const TERMS = [
+  ['Вартість', 'Називаємо після аналізу складності. Консультація безкоштовна.'],
+  ['Термін', 'Індивідуально під кожен виріб, погоджуємо до початку роботи.'],
+  ['Складність', 'Від простої деталі до складного механізму.'],
+  ['Що потрібно від вас', 'Фото й заміри. Креслення допоможе, але не обов’язкове.']
+];
 
 export default function CustomModelingPage() {
+  const [have, setHave] = useState(['Фото']);
+  const [kind, setKind] = useState(0);
+  const [color, setColor] = useState(0);
+  const [size, setSize] = useState('');
+  const [note, setNote] = useState('');
+
+  const toggleHave = (name) => setHave((list) => (list.includes(name) ? list.filter((x) => x !== name) : [...list, name]));
+
+  const message = useMemo(() => [
+    'Добрий день! Хочу замовити 3D-друк.',
+    `Що: ${KINDS[kind].name.toLowerCase()}`,
+    have.length ? `Маю: ${HAVE.filter((h) => have.includes(h)).map((h) => (h === 'STL-файл' ? h : h.toLowerCase())).join(', ')}` : '',
+    size.trim() ? `Розмір: ${size.trim()}` : '',
+    `Колір: ${COLORS[color][0].toLowerCase()}`,
+    note.trim() ? `Деталі: ${note.trim()}` : ''
+  ].filter(Boolean).join('\n'), [have, kind, color, size, note]);
+
+  const link = `${TELEGRAM}?text=${encodeURIComponent(message)}`;
+
   return (
-    <div style={{ minHeight: '100vh', background: '#02020a', color: '#fff', fontFamily: 'Inter, sans-serif', overflowX: 'hidden' }}>
-      {/* Navigation Header */}
-      <nav style={{ 
-        padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        background: 'rgba(2,2,10,0.8)', backdropFilter: 'blur(10px)', position: 'sticky', top: 0, zIndex: 100
-      }}>
-        <Link href="/" style={{ 
-          display: 'flex', alignItems: 'center', gap: 8, color: '#fff', textDecoration: 'none',
-          fontSize: 14, fontWeight: 700, opacity: 0.8
-        }}>
-          <ChevronLeft size={20} /> НАЗАД В МАГАЗИН
-        </Link>
-        <div style={{ 
-          background: 'linear-gradient(135deg, #3b82f6, #9333ea)', 
-          padding: '4px 12px', borderRadius: '100px', fontSize: 10, fontWeight: 900, letterSpacing: '0.1em'
-        }}>
-          ІНДИВІДУАЛЬНО
-        </div>
-      </nav>
-
-      {/* Hero Section */}
-      <section style={{ position: 'relative', height: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        <motion.div 
-          initial={{ scale: 1.1, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 1.5, ease: "easeOut" }}
-          style={{ position: 'absolute', inset: 0 }}
-        >
-          <img 
-            src="/images/custom-modeling.png" 
-            alt="Custom 3D Modeling" 
-            style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.5 }}
-          />
-          <div style={{ 
-            position: 'absolute', inset: 0, 
-            background: 'linear-gradient(to bottom, transparent 20%, #02020a 100%)' 
-          }} />
-        </motion.div>
-
-        <div style={{ position: 'relative', textAlign: 'center', zIndex: 1, padding: '0 20px' }}>
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.5 }}
-          >
-            <h1 style={{ 
-              fontSize: 'clamp(40px, 8vw, 80px)', fontWeight: 950, margin: 0, lineHeight: 1,
-              background: 'linear-gradient(to bottom, #fff, #888)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent'
-            }}>
-              МОДЕЛЮВАННЯ<br />НА ЗАМОВЛЕННЯ
-            </h1>
-            <p style={{ 
-              marginTop: 20, fontSize: 16, color: '#999', maxWidth: 600, marginInline: 'auto',
-              fontWeight: 500, letterSpacing: '0.02em', lineHeight: 1.6
-            }}>
-              Вироби будь-якої складності. Вартість визначається після аналізу складності. Терміни індивідуально під кожен виріб.
-            </p>
-          </motion.div>
+    <StoreShell overHero tone={TONE}>
+      <section className="a3-hero a3-corder">
+        <img className="a3-r a3-corder__pic" src="/images/store/gear.webp" alt="" />
+        <div className="a3-hero__in">
+          <div className="a3-wrap">
+            <div className="a3-hero__txt">
+              <h1>Маєте ідею? Надрукуємо</h1>
+              <p>Змоделюємо й виготовимо виріб за вашим фото, замірами або файлом.</p>
+              <a href="#brief" className="a3-btn" style={{ background: TONE.ink, color: TONE.ground }}>Скласти запит</a>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Stats / Process Section */}
-      <section style={{ padding: '40px 20px' }}>
-        <div style={{ 
-          maxWidth: 1000, margin: '0 auto', display: 'grid', 
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20 
-        }}>
-          {[
-            { icon: <PenTool size={24} />, label: 'Підхід', value: 'Індивідуальний' },
-            { icon: <CheckCircle2 size={24} />, label: 'Складність', value: 'Будь-яка' },
-            { icon: <Ruler size={24} />, label: 'Аналіз', value: 'Точний' },
-            { icon: <Settings size={24} />, label: 'Терміни', value: 'Гнучкі' },
-          ].map((stat, i) => (
-            <motion.div
-              key={i}
-              initial={{ y: 20, opacity: 0 }}
-              whileInView={{ y: 0, opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-              style={{ 
-                background: 'rgba(255,255,255,0.03)', padding: '24px', borderRadius: '32px',
-                border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center'
-              }}
-            >
-              <div style={{ color: '#3b82f6', marginBottom: 12, display: 'flex', justifyContent: 'center' }}>
-                {stat.icon}
+      <section id="brief" className="a3-wrap" style={{ paddingTop: 'clamp(72px, 8vw, 112px)', scrollMarginTop: 40 }}>
+        <div className="a3-brief">
+          <form onSubmit={(e) => { e.preventDefault(); window.open(link, '_blank', 'noopener,noreferrer'); }}>
+            <h2 className="a3-h2">Розкажіть, що потрібно</h2>
+            <fieldset>
+              <legend>Що друкуємо?</legend>
+              <div className="a3-pick">
+                {KINDS.map((k, i) => (
+                  <label key={k.name}><input type="radio" name="kind" checked={i === kind} onChange={() => setKind(i)} /><span>{k.name}</span></label>
+                ))}
               </div>
-              <div style={{ fontSize: 10, color: '#666', fontWeight: 800, textTransform: 'uppercase', marginBottom: 4 }}>
-                {stat.label}
+            </fieldset>
+            <fieldset>
+              <legend>Що у вас уже є?</legend>
+              <div className="a3-pick">
+                {HAVE.map((h) => (
+                  <label key={h}><input type="checkbox" checked={have.includes(h)} onChange={() => toggleHave(h)} /><span>{h}</span></label>
+                ))}
               </div>
-              <div style={{ fontSize: 18, fontWeight: 900 }}>{stat.value}</div>
-            </motion.div>
-          ))}
+            </fieldset>
+            <fieldset>
+              <legend>Колір: {COLORS[color][0].toLowerCase()}</legend>
+              <div className="a3-pick a3-pick--color">
+                {COLORS.map(([name, hex], i) => (
+                  <label key={name} title={name}><input type="radio" name="color" aria-label={name} checked={i === color} onChange={() => setColor(i)} /><span style={{ '--c': hex, background: hex }} /></label>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <label className="a3-brief__label" htmlFor="brief-size">Приблизний розмір</label>
+              <input id="brief-size" className="a3-field" value={size} maxLength={60} placeholder="Наприклад, 15 см заввишки" onChange={(e) => setSize(e.target.value)} />
+            </div>
+            <div className="a3-brief__note">
+              <label className="a3-brief__label" htmlFor="brief-note">Деталі</label>
+              <textarea id="brief-note" className="a3-field" value={note} maxLength={600} placeholder="Для чого виріб, скільки штук, на коли потрібно" onChange={(e) => setNote(e.target.value)} />
+            </div>
+          </form>
+
+          <div className="a3-brief__side">
+            <div className="a3-brief__pic" style={{ backgroundColor: COLORS[color][1] }}>
+              <img className="a3-r" src={`/images/store/${KINDS[kind].render}.webp`} alt={`Приклад: ${KINDS[kind].name.toLowerCase()}, колір ${COLORS[color][0].toLowerCase()}`} />
+            </div>
+            <div className="a3-brief__msg" role="group" tabIndex={0} aria-label="Текст вашого запиту">{message}</div>
+            <a href={link} target="_blank" rel="noopener noreferrer" className="a3-btn">Надіслати в Telegram</a>
+            <p>Відкриється чат із готовим текстом. Фото чи файл додайте вже там.</p>
+          </div>
         </div>
       </section>
 
-      {/* Requirements Section */}
-      <section style={{ padding: '80px 20px', maxWidth: 1000, margin: '0 auto' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 40, alignItems: 'center' }}>
-          <motion.div
-            initial={{ x: -50, opacity: 0 }}
-            whileInView={{ x: 0, opacity: 1 }}
-            viewport={{ once: true }}
-          >
-            <h2 style={{ fontSize: 32, fontWeight: 900, marginBottom: 20 }}>Втілюємо ідеї в реальність</h2>
-            <p style={{ color: '#888', lineHeight: 1.8 }}>
-              Від простої деталі до складного механізму — ми допоможемо вам створити необхідний 3D-виріб. Вартість та час виготовлення залежать від складності завдання.
-            </p>
-            <div style={{ marginTop: 30, display: 'flex', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#3b82f6', fontSize: 12, fontWeight: 700 }}>
-                <CheckCircle2 size={16} /> КОМПЛЕКСНИЙ ПІДХІД
-              </div>
-            </div>
-          </motion.div>
-          
-          <motion.div
-            initial={{ x: 50, opacity: 0 }}
-            whileInView={{ x: 0, opacity: 1 }}
-            viewport={{ once: true }}
-            style={{ 
-              background: 'linear-gradient(135deg, rgba(59,130,246,0.1), rgba(147,51,234,0.1))',
-              borderRadius: '40px', padding: '40px', border: '1px solid rgba(255,255,255,0.05)',
-              position: 'relative', overflow: 'hidden'
-            }}
-          >
-            <div style={{ position: 'relative', zIndex: 1 }}>
-              <h3 style={{ fontSize: 18, fontWeight: 900, marginBottom: 16 }}>Що потрібно для моделювання:</h3>
-              <ul style={{ listStyle: 'none', padding: 0, color: '#ccc', fontSize: 15 }}>
-                <li style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ background: 'rgba(59,130,246,0.2)', padding: 8, borderRadius: '50%' }}>
-                    <Ruler size={18} color="#3b82f6" />
-                  </div>
-                  Заміри
-                </li>
-                <li style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ background: 'rgba(147,51,234,0.2)', padding: 8, borderRadius: '50%' }}>
-                    <FileImage size={18} color="#9333ea" />
-                  </div>
-                  Креслення (при можливості)
-                </li>
-                <li style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ background: 'rgba(236,72,153,0.2)', padding: 8, borderRadius: '50%' }}>
-                    <Camera size={18} color="#ec4899" />
-                  </div>
-                  Фото
-                </li>
-              </ul>
-            </div>
-            <div style={{ 
-              position: 'absolute', top: -20, right: -20, opacity: 0.1, color: '#3b82f6' 
-            }}>
-              <PenTool size={200} />
-            </div>
-          </motion.div>
+      <section className="a3-wrap a3-custom" style={{ paddingTop: 'clamp(80px, 9vw, 128px)' }}>
+        <CompareCut />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <h2 className="a3-h2--xl">Спершу модель, потім виріб</h2>
+          <p style={{ margin: 0, fontSize: 18, maxWidth: '44ch' }}>Будуємо 3D-модель за вашими матеріалами й друкуємо її з PLA або міцнішого PETG. Посуньте лінію, щоб побачити різницю.</p>
         </div>
       </section>
 
-      {/* Footer / CTA */}
-      <footer style={{ padding: '100px 20px', textAlign: 'center', background: 'linear-gradient(to bottom, #02020a, #050515)' }}>
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
-          whileInView={{ scale: 1, opacity: 1 }}
-          viewport={{ once: true }}
-        >
-          <h2 style={{ fontSize: 40, fontWeight: 950, marginBottom: 30 }}>МАЄТЕ ІДЕЮ?</h2>
-          <a href="https://t.me/buba_lab_manager" target="_blank" rel="noopener noreferrer" style={{ 
-            display: 'inline-block', padding: '20px 40px', borderRadius: '20px',
-            background: 'linear-gradient(135deg, #3b82f6, #9333ea)', color: '#fff',
-            textDecoration: 'none', fontWeight: 1000, fontSize: 18,
-            boxShadow: '0 20px 40px rgba(59,130,246,0.3)',
-            transition: 'transform 0.2s'
-          }}>
-            ЗВ'ЯЗАТИСЯ ДЛЯ ОЦІНКИ
-          </a>
-          <p style={{ marginTop: 24, fontSize: 12, color: '#444', fontWeight: 700, letterSpacing: '0.1em' }}>
-            ПЕРСОНАЛЬНИЙ РОЗРАХУНОК • БЕЗКОШТОВНА КОНСУЛЬТАЦІЯ
-          </p>
-        </motion.div>
-      </footer>
-
-      {/* Background Glows */}
-      <div style={{ 
-        position: 'fixed', top: '10%', left: '-10%', width: '40vw', height: '40vw', 
-        background: 'radial-gradient(circle, rgba(59,130,246,0.1) 0%, transparent 70%)', pointerEvents: 'none' 
-      }} />
-      <div style={{ 
-        position: 'fixed', bottom: '10%', right: '-10%', width: '50vw', height: '50vw', 
-        background: 'radial-gradient(circle, rgba(147,51,234,0.1) 0%, transparent 70%)', pointerEvents: 'none' 
-      }} />
-    </div>
+      <section className="a3-wrap" style={{ paddingTop: 'clamp(80px, 9vw, 128px)', paddingBottom: 96 }}>
+        <h2 className="a3-h2" style={{ marginBottom: 28 }}>Умови</h2>
+        {TERMS.map(([a, b]) => <div key={a} className="a3-row"><strong>{a}</strong><span>{b}</span></div>)}
+      </section>
+    </StoreShell>
   );
 }

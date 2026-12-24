@@ -16,9 +16,9 @@ export default function DeliveryPage() {
             padding: isMobile ? '16px 12px 0' : '26px 20px 0'
           }}>
             <div style={{
-              background: '#181B22',
+              background: '#fbfcfa',
               borderRadius: 18,
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(22, 26, 23, 0.136)',
               padding: isMobile ? '18px 16px' : '26px 30px',
               display: 'flex',
               alignItems: 'center',
@@ -31,9 +31,9 @@ export default function DeliveryPage() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  fontSize: 11,
+                  fontSize: 14,
                   fontWeight: 600,
-                  color: '#93A2FA',
+                  color: '#161a17',
                   textTransform: 'uppercase',
                   letterSpacing: '0.04em',
                   marginBottom: 6
@@ -41,10 +41,10 @@ export default function DeliveryPage() {
                   <Truck size={13} />
                   <span>Умови сервісу</span>
                 </div>
-                <h1 style={{ fontSize: isMobile ? 22 : 28, fontWeight: 800, color: '#F3F4F8', margin: 0, letterSpacing: '-0.02em' }}>
+                <h1 style={{ fontSize: isMobile ? 42 : 59, fontWeight: 800, color: '#161a17', margin: 0, letterSpacing: '-0.02em' }}>
                   Доставка, оплата та гарантія якості
                 </h1>
-                <p style={{ fontSize: 13.5, color: '#8D93A5', margin: '6px 0 0', maxWidth: 640 }}>
+                <p style={{ fontSize: 14, color: '#4d554f', margin: '6px 0 0', maxWidth: 640 }}>
                   Відправляємо Новою Поштою та Укрпоштою по всій Україні (за тарифами перевізника) та за кордон. При замовленні понад 3 000 ₴ — доставка по Україні безкоштовна!
                 </p>
               </div>
@@ -55,9 +55,9 @@ export default function DeliveryPage() {
                   height: 40,
                   padding: '0 16px',
                   borderRadius: 10,
-                  background: '#93A2FA',
-                  color: '#13151B',
-                  fontSize: 13,
+                  background: '#161a17',
+                  color: '#f2f4f1',
+                  fontSize: 14,
                   fontWeight: 700,
                   textDecoration: 'none',
                   display: 'inline-flex',

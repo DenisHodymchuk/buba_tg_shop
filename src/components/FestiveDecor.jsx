@@ -1,41 +1,103 @@
 "use client";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 
 const SNOW_PREF_KEY = 'ande3d_festive_snow_v1';
 
-export function FestiveSnowfall() {
-  const canvasRef = useRef(null);
-  const [enabled, setEnabled] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
+const SNOW_SETTING_KEY = 'store_snow';
+
+/**
+ * Стан снігу. Власник вмикає його для всього сайту в адмінці (settings.store_snow),
+ * а відвідувач може вимкнути для себе. Якщо в системі вимкнені анімації, сніг стартує вимкненим.
+ */
+export function useSnow() {
+  const [allowed, setAllowed] = useState(false);
+  const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(SNOW_PREF_KEY);
-      if (saved === 'off') setEnabled(false);
-    } catch (_) {}
-    setHydrated(true);
+    let alive = true;
+    async function load() {
+      let on = true;
+      if (supabase) {
+        try {
+          const { data } = await supabase.from('settings').select('value').eq('key', SNOW_SETTING_KEY).maybeSingle();
+          if (data?.value?.enabled === false) on = false;
+        } catch { /* немає зв'язку: лишаємо типове значення */ }
+      }
+      if (!alive) return;
+      let saved = null;
+      try { saved = localStorage.getItem(SNOW_PREF_KEY); } catch { /* сховище недоступне */ }
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      setAllowed(on);
+      setEnabled(on && (saved ? saved === 'on' : !calm));
+    }
+    load();
+    return () => { alive = false; };
   }, []);
 
-  const toggleSnow = () => {
-    setEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SNOW_PREF_KEY, next ? 'on' : 'off');
-      } catch (_) {}
-      return next;
-    });
-  };
+  const toggle = useCallback(() => {
+    const next = !enabled;
+    setEnabled(next);
+    try { localStorage.setItem(SNOW_PREF_KEY, next ? 'on' : 'off'); } catch { /* сховище недоступне */ }
+  }, [enabled]);
+
+  return { allowed, enabled, toggle };
+}
+
+/** Перемикач для адмінки: сніг для всіх відвідувачів. */
+export function SnowSetting() {
+  const [on, setOn] = useState(true);
+  const [busy, setBusy] = useState(true);
 
   useEffect(() => {
-    if (!enabled || !hydrated) return;
-    if (typeof window === 'undefined') return;
-    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    if (prefersReduced) return;
+    let alive = true;
+    async function load() {
+      if (supabase) {
+        const { data } = await supabase.from('settings').select('value').eq('key', SNOW_SETTING_KEY).maybeSingle();
+        if (alive && data?.value?.enabled === false) setOn(false);
+      }
+      if (alive) setBusy(false);
+    }
+    load();
+    return () => { alive = false; };
+  }, []);
 
+  const change = async () => {
+    if (!supabase) return;
+    const next = !on;
+    setBusy(true);
+    const { error } = await supabase
+      .from('settings')
+      .upsert({ key: SNOW_SETTING_KEY, value: { enabled: next } }, { onConflict: 'key' });
+    setBusy(false);
+    if (error) alert('Не вдалося зберегти: ' + error.message);
+    else setOn(next);
+  };
+
+  return (
+    <div className="dusk-panel" style={{ padding: '14px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      <div>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>Сніг на сайті</h2>
+        <p style={{ fontSize: 13, color: 'var(--color-muted)', margin: '4px 0 0' }}>
+          {on ? 'Зараз увімкнений. Кожен покупець може вимкнути його для себе.' : 'Зараз вимкнений для всіх покупців.'}
+        </p>
+      </div>
+      <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={change} className={`dusk-btn ${on ? '' : 'dusk-btn--primary'}`}>
+        {on ? 'Вимкнути сніг' : 'Увімкнути сніг'}
+      </button>
+    </div>
+  );
+}
+
+export function FestiveSnowfall({ enabled }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return undefined;
 
     let animId = 0;
     let width = window.innerWidth;
@@ -97,56 +159,10 @@ export function FestiveSnowfall() {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, [enabled, hydrated]);
+  }, [enabled]);
 
-  if (!hydrated) return null;
-
-  return (
-    <>
-      {enabled && (
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            pointerEvents: 'none',
-            zIndex: 90
-          }}
-        />
-      )}
-      <button
-        type="button"
-        onClick={toggleSnow}
-        title={enabled ? 'Вимкнути сніг' : 'Увімкнути сніг'}
-        aria-label={enabled ? 'Вимкнути сніг' : 'Увімкнути сніг'}
-        style={{
-          position: 'fixed',
-          left: 14,
-          bottom: 14,
-          zIndex: 95,
-          width: 34,
-          height: 34,
-          borderRadius: 999,
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          background: enabled ? 'rgba(147, 162, 250, 0.16)' : 'rgba(19, 21, 27, 0.72)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          color: enabled ? '#E0E7FF' : '#8D93A5',
-          fontSize: 15,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)',
-          opacity: enabled ? 0.85 : 0.5,
-          transition: 'opacity 0.2s, transform 0.2s'
-        }}
-      >
-        ❄
-      </button>
-    </>
-  );
+  if (!enabled) return null;
+  return <canvas ref={canvasRef} aria-hidden="true" style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 90 }} />;
 }
 
 const GARLAND_BULBS = [

@@ -2,24 +2,11 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Plus, Package, Sparkles, Percent, Flame, X, Check, Eye, Box, ArrowRight } from 'lucide-react';
+import { Percent, X, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { parseProductSizes } from '@/lib/productSizes';
-
-const COLOR_SWATCH_MAP = {
-  'білий': '#ffffff',
-  'чорний': '#18181b',
-  'червоний': '#ef4444',
-  'синій': '#3b82f6',
-  'зелений': '#22c55e',
-  'жовтий': '#eab308',
-  'помаранчевий': '#f97316',
-  'фіолетовий': '#a855f7',
-  'рожевий': '#ec4899',
-  'сірий': '#71717a',
-  'золотий': '#fbbf24',
-  'срібний': '#e4e4e7'
-};
+import ProductCard from '@/components/ProductCard';
+import CategoryTile, { countLabel } from '@/components/CategoryTile';
+import { TILE_ACCENTS, catalogHref, renderFor } from '@/components/HomeSections';
 
 function SectionActionLink({ href, label }) {
   const [hovered, setHovered] = useState(false);
@@ -33,12 +20,12 @@ function SectionActionLink({ href, label }) {
         height: 32,
         padding: '0 13px',
         borderRadius: 999,
-        background: hovered ? '#212533' : '#181B22',
+        background: hovered ? '#ffffff' : '#fbfcfa',
         border: hovered
-          ? '1px solid rgba(147, 162, 250, 0.45)'
-          : '1px solid rgba(255, 255, 255, 0.09)',
-        color: '#F3F4F8',
-        fontSize: 12,
+          ? '1px solid rgba(22, 26, 23, 0.27)'
+          : '1px solid rgba(22, 26, 23, 0.153)',
+        color: '#161a17',
+        fontSize: 14,
         fontWeight: 600,
         textDecoration: 'none',
         whiteSpace: 'nowrap',
@@ -52,446 +39,12 @@ function SectionActionLink({ href, label }) {
       <ArrowRight
         size={13}
         style={{
-          color: '#93A2FA',
+          color: '#161a17',
           transform: hovered ? 'translateX(2px)' : 'translateX(0)',
           transition: 'transform 0.16s ease'
         }}
       />
     </Link>
-  );
-}
-
-function CollectionCard({ col, isMobile, onClick }) {
-  const [hovered, setHovered] = useState(false);
-  const isActiveHover = hovered && !isMobile;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => !isMobile && setHovered(true)}
-      onMouseLeave={() => !isMobile && setHovered(false)}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        background: isActiveHover ? '#1C2029' : '#181B22',
-        borderRadius: isMobile ? 14 : 18,
-        overflow: 'hidden',
-        border: isActiveHover
-          ? '1px solid rgba(147, 162, 250, 0.42)'
-          : '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: isActiveHover
-          ? '0 18px 38px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-          : '0 8px 22px rgba(0, 0, 0, 0.24)',
-        transform: isActiveHover ? 'translateY(-3px)' : 'translateY(0)',
-        padding: 0,
-        cursor: 'pointer',
-        textAlign: 'left',
-        transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.24s ease'
-      }}
-    >
-      <div style={{
-        width: '100%',
-        aspectRatio: '1 / 1',
-        background: '#13151B',
-        overflow: 'hidden',
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center'
-      }}>
-        {col.coverImage ? (
-          <img
-            src={col.coverImage}
-            alt={col.name}
-            loading="lazy"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              transform: isActiveHover ? 'scale(1.05)' : 'scale(1)',
-              transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)'
-            }}
-          />
-        ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Package size={28} style={{ color: '#8D93A5', opacity: 0.4 }} />
-          </div>
-        )}
-      </div>
-
-      <div style={{
-        width: '100%',
-        padding: isMobile ? '10px 11px' : '13px 15px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        background: isActiveHover ? '#1C2029' : '#181B22',
-        transition: 'background-color 0.2s ease'
-      }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{
-            fontSize: isMobile ? 15 : 17,
-            fontWeight: 700,
-            lineHeight: 1.25,
-            letterSpacing: '-0.01em',
-            color: '#F3F4F8',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis'
-          }}>
-            {col.name}
-          </div>
-          <div style={{
-            fontSize: isMobile ? 12 : 13,
-            color: '#8D93A5',
-            marginTop: 3,
-            fontVariantNumeric: 'tabular-nums'
-          }}>
-            {col.count} {col.count === 1 ? 'виріб' : col.count < 5 ? 'вироби' : 'виробів'}
-          </div>
-        </div>
-
-        <ArrowRight
-          size={16}
-          style={{
-            color: isActiveHover ? '#93A2FA' : '#8D93A5',
-            transform: isActiveHover ? 'translateX(3px)' : 'translateX(0)',
-            transition: 'transform 0.2s ease, color 0.2s ease',
-            flexShrink: 0
-          }}
-        />
-      </div>
-    </button>
-  );
-}
-
-function ProductCard({ toy, inCartQty, isMobile, onProductClick, addToCart, compact = false }) {
-  const [hovered, setHovered] = useState(false);
-  const [btnHovered, setBtnHovered] = useState(false);
-  const [sizeIdx, setSizeIdx] = useState(0);
-
-  const sizes = useMemo(() => parseProductSizes(toy), [toy]);
-  const activeSize = sizes[Math.min(sizeIdx, Math.max(0, sizes.length - 1))] || null;
-  const activeBasePrice = activeSize ? activeSize.price : (Number(toy.price) || 0);
-
-  const hasDiscount = Number(toy.discount) > 0;
-  const finalPrice = Math.round(activeBasePrice * (1 - (toy.discount || 0) / 100));
-  const isActiveHover = hovered && !isMobile;
-
-  return (
-    <div
-      onClick={() => onProductClick?.(toy)}
-      onMouseEnter={() => !isMobile && setHovered(true)}
-      onMouseLeave={() => !isMobile && setHovered(false)}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        background: isActiveHover ? '#1C2029' : '#181B22',
-        borderRadius: isMobile ? 16 : 20,
-        padding: compact
-          ? (isMobile ? '8px 8px 12px' : '10px 10px 14px')
-          : (isMobile ? '10px 10px 14px' : '12px 12px 18px'),
-        border: inCartQty > 0
-          ? '1px solid rgba(147, 162, 250, 0.5)'
-          : isActiveHover
-            ? '1px solid rgba(147, 162, 250, 0.36)'
-            : '1px solid rgba(255, 255, 255, 0.07)',
-        boxShadow: isActiveHover
-          ? '0 18px 38px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-          : '0 8px 24px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
-        transform: isActiveHover ? 'translateY(-3px)' : 'translateY(0)',
-        width: '100%',
-        height: '100%',
-        position: 'relative',
-        cursor: 'pointer',
-        transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.24s ease'
-      }}
-    >
-      {/* Image + Ribbon Badges */}
-      <div style={{ position: 'relative', marginBottom: isMobile ? 10 : 12 }}>
-        <div style={{
-          position: 'relative',
-          aspectRatio: '1 / 1',
-          background: '#13151B',
-          borderRadius: isMobile ? 12 : 15,
-          overflow: 'hidden',
-          border: '1px solid rgba(255, 255, 255, 0.05)'
-        }}>
-          {toy.model_3d ? (
-            <model-viewer
-              src={toy.model_3d}
-              alt={toy.name}
-              auto-rotate
-              camera-controls
-              touch-action="pan-y"
-              shadow-intensity="1"
-              environment-image="neutral"
-              style={{ width: '100%', height: '100%', background: 'transparent' }}
-            />
-          ) : toy.image_url ? (
-            <img
-              src={toy.image_url}
-              alt={toy.name}
-              loading="lazy"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                transform: isActiveHover ? 'scale(1.045)' : 'scale(1)',
-                transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)'
-              }}
-            />
-          ) : (
-            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Package size={30} style={{ color: '#8D93A5', opacity: 0.35 }} />
-            </div>
-          )}
-        </div>
-
-        {/* Stacked Folded Ribbon Badges (Bottom-Left, Dusk Palette) */}
-        {(toy.is_trending || hasDiscount || toy.model_3d) && (
-          <div style={{
-            position: 'absolute',
-            left: -5,
-            bottom: 10,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-start',
-            gap: 4,
-            pointerEvents: 'none',
-            zIndex: 6
-          }}>
-            {toy.is_trending && (
-              <div style={{ position: 'relative' }}>
-                <span style={{
-                  display: 'inline-block',
-                  background: '#F4A97B',
-                  color: '#13151B',
-                  fontSize: isMobile ? 10.5 : 11.5,
-                  fontWeight: 700,
-                  lineHeight: 1.1,
-                  padding: '4px 10px',
-                  borderRadius: '0 7px 7px 0',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)'
-                }}>
-                  Хіт
-                </span>
-                <span style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: '100%',
-                  width: 0,
-                  height: 0,
-                  borderTop: '4px solid #A86B46',
-                  borderLeft: '5px solid transparent'
-                }} />
-              </div>
-            )}
-
-            {hasDiscount && (
-              <div style={{ position: 'relative' }}>
-                <span style={{
-                  display: 'inline-block',
-                  background: '#93A2FA',
-                  color: '#13151B',
-                  fontSize: isMobile ? 10.5 : 11.5,
-                  fontWeight: 700,
-                  lineHeight: 1.1,
-                  padding: '4px 10px',
-                  borderRadius: '0 7px 7px 0',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
-                  fontVariantNumeric: 'tabular-nums'
-                }}>
-                  −{toy.discount}%
-                </span>
-                <span style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: '100%',
-                  width: 0,
-                  height: 0,
-                  borderTop: '4px solid #5965B0',
-                  borderLeft: '5px solid transparent'
-                }} />
-              </div>
-            )}
-
-            {toy.model_3d && (
-              <div style={{ position: 'relative' }}>
-                <span style={{
-                  display: 'inline-block',
-                  background: '#252A36',
-                  color: '#F3F4F8',
-                  fontSize: isMobile ? 10 : 11,
-                  fontWeight: 700,
-                  lineHeight: 1.1,
-                  padding: '4px 9px',
-                  borderRadius: '0 7px 7px 0',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderLeft: 'none',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)'
-                }}>
-                  3D
-                </span>
-                <span style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: '100%',
-                  width: 0,
-                  height: 0,
-                  borderTop: '4px solid #12151C',
-                  borderLeft: '5px solid transparent'
-                }} />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Centered Info & Pill CTA */}
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        textAlign: 'center',
-        flex: 1,
-        justifyContent: 'space-between',
-        gap: 6,
-        padding: '0 4px'
-      }}>
-        <div style={{ width: '100%' }}>
-          <div style={{
-            fontSize: 11,
-            fontWeight: 500,
-            color: '#8D93A5',
-            marginBottom: 4,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis'
-          }}>
-            {toy.category || toy.plastic_type || '3D-виріб'}
-          </div>
-
-          <h3 style={{
-            fontSize: isMobile ? 13 : 14.5,
-            fontWeight: 700,
-            color: '#F3F4F8',
-            lineHeight: 1.32,
-            margin: 0,
-            minHeight: isMobile ? 34 : 38,
-            overflow: 'hidden',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            textOverflow: 'ellipsis'
-          }}>
-            {toy.name}
-          </h3>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, width: '100%', marginTop: 2 }}>
-          {sizes.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 5 }}>
-              {sizes.map((s, idx) => {
-                const isSel = idx === Math.min(sizeIdx, sizes.length - 1);
-                return (
-                  <button
-                    key={`${s.label}-${idx}`}
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); setSizeIdx(idx); }}
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      border: `1px solid ${isSel ? '#93A2FA' : 'rgba(255,255,255,0.12)'}`,
-                      background: isSel ? 'rgba(147, 162, 250, 0.18)' : 'rgba(255,255,255,0.03)',
-                      color: isSel ? '#F3F4F8' : '#8D93A5',
-                      fontSize: 10.5,
-                      fontWeight: isSel ? 700 : 500,
-                      cursor: 'pointer',
-                      lineHeight: 1.4,
-                      fontVariantNumeric: 'tabular-nums'
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            justifyContent: 'center',
-            gap: 6,
-            fontVariantNumeric: 'tabular-nums'
-          }}>
-            <span style={{
-              fontSize: isMobile ? 16.5 : 18.5,
-              fontWeight: 700,
-              color: hasDiscount ? '#F4A97B' : '#93A2FA',
-              letterSpacing: '-0.02em',
-              lineHeight: 1
-            }}>
-              {finalPrice} грн
-            </span>
-            {hasDiscount && (
-              <span style={{
-                fontSize: 12,
-                color: '#8D93A5',
-                textDecoration: 'line-through',
-                fontWeight: 500,
-                lineHeight: 1
-              }}>
-                {activeBasePrice}
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onMouseEnter={() => !isMobile && setBtnHovered(true)}
-            onMouseLeave={() => !isMobile && setBtnHovered(false)}
-            onClick={(e) => {
-              e.stopPropagation();
-              addToCart({
-                ...toy,
-                selectedSize: activeSize?.label || '',
-                price: activeBasePrice
-              });
-            }}
-            style={{
-              height: isMobile ? 34 : 37,
-              padding: isMobile ? '0 16px' : '0 22px',
-              borderRadius: 999,
-              border: inCartQty > 0
-                ? '1px solid rgba(147, 162, 250, 0.7)'
-                : '1px solid rgba(147, 162, 250, 0.35)',
-              cursor: 'pointer',
-              background: inCartQty > 0
-                ? '#93A2FA'
-                : btnHovered
-                  ? '#93A2FA'
-                  : 'rgba(147, 162, 250, 0.16)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              color: inCartQty > 0 || btnHovered ? '#13151B' : '#F3F4F8',
-              fontSize: isMobile ? 12.5 : 13,
-              fontWeight: 700,
-              transition: 'all 0.16s ease'
-            }}
-          >
-            {inCartQty > 0 && <Check size={14} strokeWidth={2.6} />}
-            <span>{inCartQty > 0 ? `У кошику (${inCartQty})` : 'В кошик'}</span>
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -695,8 +248,8 @@ export default function Storefront({
         <div style={{
           width: 34,
           height: 34,
-          border: '2.5px solid rgba(147, 162, 250, 0.25)',
-          borderTopColor: '#93A2FA',
+          border: '2.5px solid rgba(22, 26, 23, 0.15)',
+          borderTopColor: '#161a17',
           borderRadius: '50%',
           animation: 'spin 0.8s linear infinite'
         }} />
@@ -708,7 +261,7 @@ export default function Storefront({
     <div style={{
       maxWidth: 1360,
       margin: '0 auto',
-      padding: isMobile ? '0 12px 32px' : '0 20px 44px',
+      padding: isMobile ? '0 20px 32px' : '0 40px 44px',
       width: '100%',
       position: 'relative',
       zIndex: 10
@@ -724,9 +277,9 @@ export default function Storefront({
             marginBottom: isMobile ? 10 : 14
           }}>
             <h2 style={{
-              fontSize: isMobile ? 19 : 22,
+              fontSize: isMobile ? 36 : 46,
               fontWeight: 800,
-              color: '#F3F4F8',
+              color: '#161a17',
               margin: 0,
               letterSpacing: '-0.02em'
             }}>
@@ -777,10 +330,8 @@ export default function Storefront({
                 <ProductCard
                   toy={toy}
                   inCartQty={cartQtyMap[toy.id] || 0}
-                  isMobile={isMobile}
                   onProductClick={onProductClick}
                   addToCart={addToCart}
-                  compact
                 />
               </div>
             ))}
@@ -799,9 +350,9 @@ export default function Storefront({
             marginBottom: isMobile ? 12 : 16
           }}>
             <h2 style={{
-              fontSize: isMobile ? 20 : 24,
+              fontSize: isMobile ? 38 : 50,
               fontWeight: 800,
-              color: '#F3F4F8',
+              color: '#161a17',
               margin: 0,
               letterSpacing: '-0.025em'
             }}>
@@ -817,20 +368,16 @@ export default function Storefront({
               : 'repeat(4, minmax(0, 1fr))',
             gap: isMobile ? 10 : 16
           }}>
-            {collections.slice(0, isMobile ? 4 : 8).map((col) => (
-              <CollectionCard
+            {collections.slice(0, isMobile ? 4 : 8).map((col, idx) => (
+              <CategoryTile
                 key={col.name}
-                col={col}
-                isMobile={isMobile}
-                onClick={() => {
-                  if (homeMode) {
-                    router.push(`/catalog?category=${encodeURIComponent(col.name)}`);
-                  } else {
-                    setActiveCategory(col.name);
-                    const el = document.getElementById('catalog');
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }
-                }}
+                name={col.name}
+                note={countLabel(col.count)}
+                href={catalogHref(col.name)}
+                cover={col.coverImage}
+                render={renderFor(col.name)}
+                accent={TILE_ACCENTS[idx % TILE_ACCENTS.length]}
+                size="s"
               />
             ))}
           </div>
@@ -851,9 +398,9 @@ export default function Storefront({
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <h2 style={{
-              fontSize: isMobile ? 20 : 25,
+              fontSize: isMobile ? 38 : 52,
               fontWeight: 800,
-              color: '#F3F4F8',
+              color: '#161a17',
               margin: 0,
               letterSpacing: '-0.025em'
             }}>
@@ -870,10 +417,10 @@ export default function Storefront({
                   height: 28,
                   padding: '0 11px',
                   borderRadius: 999,
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  background: '#181B22',
-                  color: '#B8BDCB',
-                  fontSize: 12,
+                  border: '1px solid rgba(22, 26, 23, 0.17)',
+                  background: '#fbfcfa',
+                  color: '#3a423c',
+                  fontSize: 14,
                   fontWeight: 600,
                   cursor: 'pointer',
                   display: 'inline-flex',
@@ -893,10 +440,10 @@ export default function Storefront({
                   height: 26,
                   padding: '0 10px',
                   borderRadius: 999,
-                  border: '1px solid rgba(244, 169, 123, 0.35)',
-                  background: 'rgba(244, 169, 123, 0.14)',
-                  color: '#F4A97B',
-                  fontSize: 11.5,
+                  border: '1px solid rgba(184, 54, 34, 0.35)',
+                  background: 'rgba(184, 54, 34, 0.14)',
+                  color: '#b83622',
+                  fontSize: 14,
                   fontWeight: 600,
                   cursor: 'pointer',
                   display: 'inline-flex',
@@ -925,31 +472,31 @@ export default function Storefront({
                 height: 36,
                 padding: '0 13px',
                 borderRadius: 11,
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
                 border: onlyDiscounted
-                  ? '1px solid rgba(244, 169, 123, 0.5)'
-                  : '1px solid rgba(255, 255, 255, 0.08)',
+                  ? '1px solid rgba(184, 54, 34, 0.5)'
+                  : '1px solid rgba(22, 26, 23, 0.136)',
                 background: onlyDiscounted
-                  ? 'rgba(244, 169, 123, 0.16)'
-                  : '#181B22',
-                color: onlyDiscounted ? '#F4A97B' : '#B8BDCB',
+                  ? 'rgba(184, 54, 34, 0.16)'
+                  : '#fbfcfa',
+                color: onlyDiscounted ? '#b83622' : '#3a423c',
                 transition: 'all 0.15s ease'
               }}
             >
-              <Percent size={13} style={{ color: '#F4A97B' }} />
+              <Percent size={13} style={{ color: '#b83622' }} />
               <span>Зі знижкою</span>
             </button>
 
             <div style={{
               display: 'inline-flex',
               alignItems: 'center',
-              background: '#181B22',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              background: '#fbfcfa',
+              border: '1px solid rgba(22, 26, 23, 0.136)',
               borderRadius: 11,
               padding: 3,
               gap: 2
@@ -971,11 +518,11 @@ export default function Storefront({
                       padding: isMobile ? '0 10px' : '0 12px',
                       borderRadius: 8,
                       border: 'none',
-                      fontSize: 12,
+                      fontSize: 14,
                       fontWeight: active ? 600 : 500,
                       cursor: 'pointer',
                       background: 'transparent',
-                      color: active ? '#F3F4F8' : '#8D93A5',
+                      color: active ? '#161a17' : '#4d554f',
                       transition: 'color 0.14s ease'
                     }}
                   >
@@ -985,7 +532,7 @@ export default function Storefront({
                           position: 'absolute',
                           inset: 0,
                           borderRadius: 8,
-                          background: 'rgba(255, 255, 255, 0.1)',
+                          background: 'rgba(22, 26, 23, 0.17)',
                           zIndex: 0
                         }}
                       />
@@ -1001,17 +548,17 @@ export default function Storefront({
         {/* Product Grid */}
         {filtered.length === 0 ? (
           <div style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 16,
             padding: '56px 20px',
             textAlign: 'center',
-            color: '#8D93A5'
+            color: '#4d554f'
           }}>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#F3F4F8', marginBottom: 6 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: '#161a17', marginBottom: 6 }}>
               За вашим запитом нічого не знайдено
             </div>
-            <div style={{ fontSize: 13, marginBottom: 16 }}>
+            <div style={{ fontSize: 14, marginBottom: 16 }}>
               Спробуйте змінити категорію або очистити пошуковий запит
             </div>
             <button
@@ -1021,10 +568,10 @@ export default function Storefront({
                 height: 36,
                 padding: '0 16px',
                 borderRadius: 9,
-                border: '1px solid rgba(147, 162, 250, 0.35)',
-                background: 'rgba(147, 162, 250, 0.14)',
-                color: '#93A2FA',
-                fontSize: 13,
+                border: '1px solid rgba(22, 26, 23, 0.21)',
+                background: 'rgba(22, 26, 23, 0.084)',
+                color: '#161a17',
+                fontSize: 14,
                 fontWeight: 600,
                 cursor: 'pointer'
               }}
@@ -1037,7 +584,7 @@ export default function Storefront({
             display: 'grid',
             gridTemplateColumns: isMobile
               ? 'repeat(2, minmax(0, 1fr))'
-              : 'repeat(auto-fill, minmax(235px, 1fr))',
+              : 'repeat(auto-fill, minmax(270px, 1fr))',
             gap: isMobile ? 10 : 16
           }}>
             {filtered.map((toy) => (
@@ -1045,7 +592,6 @@ export default function Storefront({
                 key={toy.id}
                 toy={toy}
                 inCartQty={cartQtyMap[toy.id] || 0}
-                isMobile={isMobile}
                 onProductClick={onProductClick}
                 addToCart={addToCart}
               />

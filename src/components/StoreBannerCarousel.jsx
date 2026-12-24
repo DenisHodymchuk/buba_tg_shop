@@ -5,22 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-const FALLBACK_BANNERS = [
-  {
-    id: 'default-1',
-    title: 'КОЛЕКЦІЯ',
-    accent_title: '3D',
-    subtitle: 'Маленькі світи та фігурки з великим характером',
-    button_text: 'Дивитися колекцію',
-    image_url: '/images/custom-modeling.png',
-    action_type: 'url',
-    product_ids: [],
-    category: '',
-    url: '/catalog',
-    is_active: true
-  }
-];
-
 export default function StoreBannerCarousel({ isMobile, products = [], onProductClick }) {
   const router = useRouter();
   const [banners, setBanners] = useState([]);
@@ -31,7 +15,7 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
   useEffect(() => {
     async function loadBanners() {
       if (!supabase) {
-        setBanners(FALLBACK_BANNERS);
+        setBanners([]);
         setLoaded(true);
         return;
       }
@@ -45,10 +29,10 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
         if (!error && data && Array.isArray(data.value)) {
           setBanners(data.value.filter(b => b && b.is_active !== false));
         } else {
-          setBanners(FALLBACK_BANNERS);
+          setBanners([]);
         }
       } catch {
-        setBanners(FALLBACK_BANNERS);
+        setBanners([]);
       }
       setLoaded(true);
     }
@@ -119,7 +103,7 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
         maxWidth: 1360,
         margin: '0 auto',
         width: '100%',
-        padding: isMobile ? '12px 12px 2px' : '20px 20px 6px'
+        padding: isMobile ? '64px 20px 0' : '88px 40px 0'
       }}
     >
       <div
@@ -132,13 +116,13 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
           height: isMobile ? (hasOverlayText ? 200 : 'auto') : 320,
           borderRadius: isMobile ? 16 : 22,
           overflow: 'hidden',
-          background: '#181B22',
+          background: '#fbfcfa',
           border: isHovered && !isMobile
-            ? '1px solid rgba(147, 162, 250, 0.42)'
-            : '1px solid rgba(255, 255, 255, 0.08)',
+            ? '1px solid rgba(22, 26, 23, 0.252)'
+            : '1px solid rgba(22, 26, 23, 0.136)',
           boxShadow: isHovered && !isMobile
-            ? '0 22px 52px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-            : '0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+            ? '0 22px 52px rgba(22, 26, 23, 0.106), inset 0 1px 0 rgba(22, 26, 23, 0.136)'
+            : '0 16px 40px rgba(22, 26, 23, 0.075), inset 0 1px 0 rgba(22, 26, 23, 0.085)',
           transform: isHovered && !isMobile ? 'translateY(-2px)' : 'translateY(0)',
           transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.24s ease',
           cursor: 'pointer',
@@ -179,6 +163,9 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
 
             {/* Left Content */}
             {hasOverlayText && (
+              <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(12, 14, 13, 0.82), rgba(12, 14, 13, 0.55) 45%, rgba(12, 14, 13, 0) 78%)' }} />
+            )}
+            {hasOverlayText && (
             <div style={{
               position: 'relative',
               zIndex: 2,
@@ -193,17 +180,17 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
             }}>
               {(activeBanner.title || activeBanner.accent_title) && (
                 <h2 style={{
-                  fontSize: isMobile ? 24 : 44,
+                  fontSize: isMobile ? 46 : 72,
                   fontWeight: 800,
                   lineHeight: 1.04,
                   letterSpacing: '-0.03em',
-                  color: '#F3F4F8',
+                  color: '#fbfcfa',
                   margin: 0,
                   textTransform: 'uppercase'
                 }}>
                   {activeBanner.title}{' '}
                   {activeBanner.accent_title && (
-                    <span style={{ color: '#93A2FA' }}>{activeBanner.accent_title}</span>
+                    <span style={{ color: '#fbfcfa' }}>{activeBanner.accent_title}</span>
                   )}
                 </h2>
               )}
@@ -212,7 +199,7 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                 <p style={{
                   fontSize: isMobile ? 13 : 17,
                   lineHeight: 1.38,
-                  color: '#D4D8E3',
+                  color: '#fbfcfa',
                   margin: 0,
                   fontWeight: 500,
                   maxWidth: 420
@@ -230,11 +217,11 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                     height: isMobile ? 36 : 44,
                     padding: isMobile ? '0 16px' : '0 22px',
                     borderRadius: 999,
-                    background: '#93A2FA',
-                    color: '#13151B',
+                    background: '#fbfcfa',
+                    color: '#161a17',
                     fontSize: isMobile ? 12.5 : 14,
                     fontWeight: 700,
-                    boxShadow: '0 8px 20px rgba(147, 162, 250, 0.28)'
+                    boxShadow: '0 8px 20px rgba(22, 26, 23, 0.168)'
                   }}>
                     <span>{activeBanner.button_text}</span>
                     <ArrowRight size={isMobile ? 14 : 16} />
@@ -265,10 +252,10 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                 width: isMobile ? 28 : 36,
                 height: isMobile ? 28 : 36,
                 borderRadius: '50%',
-                background: 'rgba(19, 21, 27, 0.65)',
+                background: 'rgba(242, 244, 241, 0.9)',
                 backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                color: '#F3F4F8',
+                border: '1px solid rgba(22, 26, 23, 0.238)',
+                color: '#161a17',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -294,10 +281,10 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                 width: isMobile ? 28 : 36,
                 height: isMobile ? 28 : 36,
                 borderRadius: '50%',
-                background: 'rgba(19, 21, 27, 0.65)',
+                background: 'rgba(242, 244, 241, 0.9)',
                 backdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                color: '#F3F4F8',
+                border: '1px solid rgba(22, 26, 23, 0.238)',
+                color: '#161a17',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -321,7 +308,7 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                 gap: 6,
                 padding: '4px 10px',
                 borderRadius: 999,
-                background: 'rgba(19, 21, 27, 0.55)',
+                background: 'rgba(242, 244, 241, 0.9)',
                 backdropFilter: 'blur(6px)'
               }}
             >
@@ -340,7 +327,7 @@ export default function StoreBannerCarousel({ isMobile, products = [], onProduct
                       border: 'none',
                       padding: 0,
                       cursor: 'pointer',
-                      background: active ? '#93A2FA' : 'rgba(255, 255, 255, 0.45)',
+                      background: active ? '#161a17' : 'rgba(22, 26, 23, 0.45)',
                       transition: 'width 0.2s ease, background-color 0.2s ease'
                     }}
                   />

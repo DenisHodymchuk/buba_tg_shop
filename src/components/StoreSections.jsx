@@ -47,10 +47,10 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
       padding: isMobile ? '14px 12px 6px' : '26px 20px 10px'
     }}>
       <div style={{
-        background: '#181B22',
+        background: '#fbfcfa',
         borderRadius: isMobile ? 18 : 22,
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 44px rgba(0, 0, 0, 0.32)',
+        border: '1px solid rgba(22, 26, 23, 0.136)',
+        boxShadow: 'inset 0 1px 0 rgba(22, 26, 23, 0.085), 0 18px 44px rgba(22, 26, 23, 0.07)',
         padding: isMobile ? '18px 16px' : '34px 38px',
         display: 'grid',
         gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1.2fr) minmax(0, 0.88fr)',
@@ -68,32 +68,32 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
               gap: 6,
               padding: '4px 10px',
               borderRadius: 999,
-              fontSize: 11,
+              fontSize: 14,
               fontWeight: 600,
-              background: 'rgba(147, 162, 250, 0.14)',
-              color: '#93A2FA',
-              border: '1px solid rgba(147, 162, 250, 0.32)'
+              background: 'rgba(22, 26, 23, 0.084)',
+              color: '#161a17',
+              border: '1px solid rgba(22, 26, 23, 0.192)'
             }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#93A2FA' }} />
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#161a17' }} />
               <span>Власна 3D-майстерня в Україні</span>
             </span>
           </div>
 
           <h1 style={{
-            fontSize: isMobile ? 25 : 38,
+            fontSize: isMobile ? 48 : 72,
             fontWeight: 800,
             lineHeight: 1.12,
             letterSpacing: '-0.03em',
-            color: '#F3F4F8',
+            color: '#161a17',
             margin: 0
           }}>
             Авторські 3D-вироби, фігурки та декор з характером
           </h1>
 
           <p style={{
-            fontSize: isMobile ? 13.5 : 15,
+            fontSize: isMobile ? 14 : 15,
             lineHeight: 1.55,
-            color: '#B8BDCB',
+            color: '#3a423c',
             margin: 0,
             maxWidth: 560
           }}>
@@ -107,10 +107,10 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                 height: isMobile ? 42 : 46,
                 padding: '0 20px',
                 borderRadius: 11,
-                background: '#93A2FA',
-                color: '#13151B',
+                background: '#161a17',
+                color: '#f2f4f1',
                 fontWeight: 700,
-                fontSize: 13.5,
+                fontSize: 14,
                 textDecoration: 'none',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -129,11 +129,11 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                 height: isMobile ? 42 : 46,
                 padding: '0 18px',
                 borderRadius: 11,
-                background: '#13151B',
-                color: '#F3F4F8',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
+                background: '#f2f4f1',
+                color: '#161a17',
+                border: '1px solid rgba(22, 26, 23, 0.204)',
                 fontWeight: 600,
-                fontSize: 13.5,
+                fontSize: 14,
                 textDecoration: 'none',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -141,7 +141,7 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                 transition: 'border-color 0.15s ease, background-color 0.15s ease'
               }}
             >
-              <Sparkles size={15} style={{ color: '#F4A97B' }} />
+              <Sparkles size={15} style={{ color: '#b83622' }} />
               <span>Індивідуальний 3D-друк</span>
             </Link>
           </div>
@@ -153,16 +153,16 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
             gap: isMobile ? 12 : 20,
             flexWrap: 'wrap',
             paddingTop: 6,
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)'
+            borderTop: '1px solid rgba(22, 26, 23, 0.102)'
           }}>
             {[
-              { icon: Truck, text: 'Відправка 1–2 дні', color: '#93A2FA' },
-              { icon: ShieldCheck, text: 'Еко-пластик PLA / PETG', color: '#F4A97B' },
-              { icon: CreditCard, text: 'Картка або післяплата', color: '#B8BDCB' }
+              { icon: Truck, text: 'Відправка 1–2 дні', color: '#161a17' },
+              { icon: ShieldCheck, text: 'Еко-пластик PLA / PETG', color: '#b83622' },
+              { icon: CreditCard, text: 'Картка або післяплата', color: '#3a423c' }
             ].map((item, idx) => {
               const Icon = item.icon;
               return (
-                <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#B8BDCB', fontWeight: 500 }}>
+                <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#3a423c', fontWeight: 500 }}>
                   <Icon size={14} style={{ color: item.color, flexShrink: 0 }} />
                   <span>{item.text}</span>
                 </div>
@@ -173,9 +173,9 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
 
         {/* Right Column: Live Featured Showcase */}
         <div style={{
-          background: '#13151B',
+          background: '#f2f4f1',
           borderRadius: 16,
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          border: '1px solid rgba(22, 26, 23, 0.136)',
           padding: isMobile ? 12 : 16,
           display: 'flex',
           flexDirection: 'column',
@@ -183,14 +183,14 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <span style={{
-              fontSize: 11,
+              fontSize: 14,
               fontWeight: 600,
-              color: '#F4A97B',
+              color: '#b83622',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5
             }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F4A97B' }} />
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#b83622' }} />
               <span>{current ? 'Популярний вибір' : '3D-моделювання'}</span>
             </span>
 
@@ -209,7 +209,7 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                       border: 'none',
                       padding: 0,
                       cursor: 'pointer',
-                      background: activeSlide === idx ? '#93A2FA' : 'rgba(255, 255, 255, 0.16)',
+                      background: activeSlide === idx ? '#161a17' : 'rgba(22, 26, 23, 0.272)',
                       transition: 'width 0.2s ease, background-color 0.2s ease'
                     }}
                   />
@@ -233,8 +233,8 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                 height: isMobile ? 96 : 124,
                 borderRadius: 12,
                 overflow: 'hidden',
-                background: '#181B22',
-                border: '1px solid rgba(255, 255, 255, 0.06)',
+                background: '#fbfcfa',
+                border: '1px solid rgba(22, 26, 23, 0.102)',
                 flexShrink: 0
               }}>
                 {current.image_url ? (
@@ -245,19 +245,19 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                   />
                 ) : (
                   <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Box size={28} style={{ color: '#8D93A5' }} />
+                    <Box size={28} style={{ color: '#4d554f' }} />
                   </div>
                 )}
               </div>
 
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {current.category && (
-                  <div style={{ fontSize: 11, color: '#8D93A5', fontWeight: 500 }}>{current.category}</div>
+                  <div style={{ fontSize: 14, color: '#4d554f', fontWeight: 500 }}>{current.category}</div>
                 )}
                 <div style={{
                   fontSize: isMobile ? 14.5 : 16,
                   fontWeight: 700,
-                  color: '#F3F4F8',
+                  color: '#161a17',
                   lineHeight: 1.3,
                   display: '-webkit-box',
                   WebkitLineClamp: 2,
@@ -269,11 +269,11 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
-                    <span style={{ fontSize: 20, fontWeight: 700, color: Number(current.discount) > 0 ? '#F4A97B' : '#F3F4F8' }}>
-                      {finalPrice} <span style={{ fontSize: 13, color: '#8D93A5', fontWeight: 500 }}>₴</span>
+                    <span style={{ fontSize: 20, fontWeight: 700, color: Number(current.discount) > 0 ? '#b83622' : '#161a17' }}>
+                      {finalPrice} <span style={{ fontSize: 14, color: '#4d554f', fontWeight: 500 }}>₴</span>
                     </span>
                     {Number(current.discount) > 0 && (
-                      <span style={{ fontSize: 12, color: '#8D93A5', textDecoration: 'line-through' }}>
+                      <span style={{ fontSize: 14, color: '#4d554f', textDecoration: 'line-through' }}>
                         {current.price} ₴
                       </span>
                     )}
@@ -286,10 +286,10 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                       height: 32,
                       padding: '0 11px',
                       borderRadius: 9,
-                      border: '1px solid rgba(147, 162, 250, 0.35)',
-                      background: 'rgba(147, 162, 250, 0.14)',
-                      color: '#93A2FA',
-                      fontSize: 12,
+                      border: '1px solid rgba(22, 26, 23, 0.21)',
+                      background: 'rgba(22, 26, 23, 0.084)',
+                      color: '#161a17',
+                      fontSize: 14,
                       fontWeight: 600,
                       cursor: 'pointer',
                       display: 'inline-flex',
@@ -311,10 +311,10 @@ export function StoreHero({ isMobile, featuredProducts = [], onProductClick, add
                 style={{ width: 96, height: 96, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
               />
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#F3F4F8', marginBottom: 4 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#161a17', marginBottom: 4 }}>
                   Друк за вашим ескізом
                 </div>
-                <div style={{ fontSize: 12.5, color: '#8D93A5' }}>
+                <div style={{ fontSize: 14, color: '#4d554f' }}>
                   Надішліть фото або STL для швидкого прорахунку →
                 </div>
               </div>
@@ -338,10 +338,10 @@ export function CustomPrintSection({ isMobile }) {
       }}
     >
       <div style={{
-        background: '#181B22',
+        background: '#fbfcfa',
         borderRadius: isMobile ? 16 : 20,
         padding: isMobile ? '18px 16px' : '26px 32px',
-        border: '1px solid rgba(147, 162, 250, 0.2)',
+        border: '1px solid rgba(22, 26, 23, 0.12)',
         display: 'grid',
         gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1.3fr) auto',
         gap: isMobile ? 16 : 28,
@@ -355,11 +355,11 @@ export function CustomPrintSection({ isMobile }) {
               gap: 5,
               padding: '3px 10px',
               borderRadius: 999,
-              fontSize: 11,
+              fontSize: 14,
               fontWeight: 600,
-              background: 'rgba(147, 162, 250, 0.14)',
-              color: '#93A2FA',
-              border: '1px solid rgba(147, 162, 250, 0.32)'
+              background: 'rgba(22, 26, 23, 0.084)',
+              color: '#161a17',
+              border: '1px solid rgba(22, 26, 23, 0.192)'
             }}>
               <Sparkles size={11} />
               <span>Індивідуальне замовлення</span>
@@ -367,16 +367,16 @@ export function CustomPrintSection({ isMobile }) {
           </div>
 
           <h2 style={{
-            fontSize: isMobile ? 20 : 25,
+            fontSize: isMobile ? 38 : 52,
             fontWeight: 700,
-            color: '#F3F4F8',
+            color: '#161a17',
             margin: 0,
             letterSpacing: '-0.02em'
           }}>
             3D-друк і моделювання будь-якої складності
           </h2>
 
-          <p style={{ fontSize: 13.5, color: '#B8BDCB', lineHeight: 1.5, margin: 0, maxWidth: 640 }}>
+          <p style={{ fontSize: 14, color: '#3a423c', lineHeight: 1.5, margin: 0, maxWidth: 640 }}>
             Потрібна унікальна фігурка, запчастина, корпус або подарунок за вашим фото чи кресленням? Підберемо матеріал, колір і розрахуємо вартість.
           </p>
 
@@ -387,14 +387,14 @@ export function CustomPrintSection({ isMobile }) {
               '3. Друк і відправка'
             ].map((step, i) => (
               <span key={i} style={{
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: 600,
-                color: '#F3F4F8',
+                color: '#161a17',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6
               }}>
-                <CheckCircle2 size={13} style={{ color: '#93A2FA' }} />
+                <CheckCircle2 size={13} style={{ color: '#161a17' }} />
                 <span>{step}</span>
               </span>
             ))}
@@ -411,7 +411,7 @@ export function CustomPrintSection({ isMobile }) {
                 height: 84,
                 borderRadius: 14,
                 objectFit: 'cover',
-                border: '1px solid rgba(255, 255, 255, 0.1)'
+                border: '1px solid rgba(22, 26, 23, 0.17)'
               }}
             />
           )}
@@ -421,10 +421,10 @@ export function CustomPrintSection({ isMobile }) {
               height: 44,
               padding: '0 20px',
               borderRadius: 11,
-              background: '#93A2FA',
-              color: '#13151B',
+              background: '#161a17',
+              color: '#f2f4f1',
               fontWeight: 700,
-              fontSize: 13.5,
+              fontSize: 14,
               textDecoration: 'none',
               display: 'inline-flex',
               alignItems: 'center',
@@ -456,8 +456,8 @@ export function AdvantagesAndDelivery({ isMobile }) {
     >
         {/* Free shipping highlight banner */}
         <div style={{
-          background: 'linear-gradient(135deg, rgba(147, 162, 250, 0.14) 0%, rgba(244, 169, 123, 0.1) 100%)',
-          border: '1px solid rgba(147, 162, 250, 0.28)',
+          background: 'linear-gradient(135deg, rgba(22, 26, 23, 0.084) 0%, rgba(184, 54, 34, 0.1) 100%)',
+          border: '1px solid rgba(22, 26, 23, 0.168)',
           borderRadius: 16,
           padding: isMobile ? '14px 16px' : '16px 22px',
           marginBottom: isMobile ? 10 : 14,
@@ -472,21 +472,21 @@ export function AdvantagesAndDelivery({ isMobile }) {
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'rgba(147, 162, 250, 0.18)',
-              border: '1px solid rgba(147, 162, 250, 0.35)',
+              background: 'rgba(22, 26, 23, 0.108)',
+              border: '1px solid rgba(22, 26, 23, 0.21)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#93A2FA',
+              color: '#161a17',
               flexShrink: 0
             }}>
               <Gift size={18} />
             </div>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#F3F4F8' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#161a17' }}>
                 Безкоштовна доставка при замовленні понад 3 000 ₴
               </div>
-              <div style={{ fontSize: 12.5, color: '#B8BDCB', marginTop: 2 }}>
+              <div style={{ fontSize: 14, color: '#3a423c', marginTop: 2 }}>
                 Оформлюйте замовлення на суму більше 3 000 ₴ — і доставку по Україні Новою Поштою або Укрпоштою оплачуємо ми.
               </div>
             </div>
@@ -499,8 +499,8 @@ export function AdvantagesAndDelivery({ isMobile }) {
           gap: isMobile ? 10 : 14
         }}>
           <div style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 16,
             padding: isMobile ? 16 : 22,
             display: 'flex',
@@ -509,21 +509,21 @@ export function AdvantagesAndDelivery({ isMobile }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Truck size={18} style={{ color: '#93A2FA' }} />
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F3F4F8', margin: 0 }}>Нова Пошта по Україні</h3>
+                <Truck size={18} style={{ color: '#161a17' }} />
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#161a17', margin: 0 }}>Нова Пошта по Україні</h3>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#93A2FA', background: 'rgba(147, 162, 250, 0.12)', padding: '3px 8px', borderRadius: 999 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#161a17', background: 'rgba(22, 26, 23, 0.072)', padding: '3px 8px', borderRadius: 999 }}>
                 1–2 дні
               </span>
             </div>
-            <p style={{ fontSize: 13, lineHeight: 1.55, color: '#B8BDCB', margin: 0 }}>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: '#3a423c', margin: 0 }}>
               Відправляємо у відділення, поштомати або кур’єром за адресою по всій Україні. Вартість доставки — за тарифами Нової Пошти (для замовлень понад 3 000 ₴ — безкоштовно).
             </p>
           </div>
 
           <div style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 16,
             padding: isMobile ? 16 : 22,
             display: 'flex',
@@ -532,21 +532,21 @@ export function AdvantagesAndDelivery({ isMobile }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Box size={18} style={{ color: '#F4A97B' }} />
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F3F4F8', margin: 0 }}>Укрпошта по Україні</h3>
+                <Box size={18} style={{ color: '#b83622' }} />
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#161a17', margin: 0 }}>Укрпошта по Україні</h3>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#F4A97B', background: 'rgba(244, 169, 123, 0.12)', padding: '3px 8px', borderRadius: 999 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#b83622', background: 'rgba(184, 54, 34, 0.12)', padding: '3px 8px', borderRadius: 999 }}>
                 Вигідний тариф
               </span>
             </div>
-            <p style={{ fontSize: 13, lineHeight: 1.55, color: '#B8BDCB', margin: 0 }}>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: '#3a423c', margin: 0 }}>
               Доставка у будь-яке відділення Укрпошти по всій Україні, включно з невеликими містами та селами. Вартість — за тарифами Укрпошти (понад 3 000 ₴ — безкоштовно).
             </p>
           </div>
 
           <div style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 16,
             padding: isMobile ? 16 : 22,
             display: 'flex',
@@ -555,21 +555,21 @@ export function AdvantagesAndDelivery({ isMobile }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Globe size={18} style={{ color: '#93A2FA' }} />
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F3F4F8', margin: 0 }}>Доставка за кордон</h3>
+                <Globe size={18} style={{ color: '#161a17' }} />
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#161a17', margin: 0 }}>Доставка за кордон</h3>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#93A2FA', background: 'rgba(147, 162, 250, 0.12)', padding: '3px 8px', borderRadius: 999 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#161a17', background: 'rgba(22, 26, 23, 0.072)', padding: '3px 8px', borderRadius: 999 }}>
                 Worldwide
               </span>
             </div>
-            <p style={{ fontSize: 13, lineHeight: 1.55, color: '#B8BDCB', margin: 0 }}>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: '#3a423c', margin: 0 }}>
               Відправляємо замовлення за кордон через Укрпошту та Нову Пошту (Nova Post). Надійно пакуємо кожен 3D-виріб для безпечного міжнародного перевезення за тарифами перевізника.
             </p>
           </div>
 
           <div style={{
-            background: '#181B22',
-            border: '1px solid rgba(255, 255, 255, 0.07)',
+            background: '#fbfcfa',
+            border: '1px solid rgba(22, 26, 23, 0.119)',
             borderRadius: 16,
             padding: isMobile ? 16 : 22,
             display: 'flex',
@@ -577,10 +577,10 @@ export function AdvantagesAndDelivery({ isMobile }) {
             gap: 10
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <CreditCard size={18} style={{ color: '#F4A97B' }} />
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#F3F4F8', margin: 0 }}>Зручна оплата</h3>
+              <CreditCard size={18} style={{ color: '#b83622' }} />
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#161a17', margin: 0 }}>Зручна оплата</h3>
             </div>
-            <p style={{ fontSize: 13, lineHeight: 1.55, color: '#B8BDCB', margin: 0 }}>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: '#3a423c', margin: 0 }}>
               Доступна оплата на картку Monobank, оплата при отриманні (післяплата), а також списання накопичених бонусів ANDE3D STORE.
             </p>
           </div>
@@ -603,10 +603,10 @@ export function StoreFAQ({ isMobile }) {
       }}
     >
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: '#F4A97B', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: '#b83622', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
           Часті запитання
         </div>
-        <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 700, color: '#F3F4F8', margin: 0, letterSpacing: '-0.02em' }}>
+        <h2 style={{ fontSize: isMobile ? 38 : 50, fontWeight: 700, color: '#161a17', margin: 0, letterSpacing: '-0.02em' }}>
           Корисно знати перед замовленням
         </h2>
       </div>
@@ -618,8 +618,8 @@ export function StoreFAQ({ isMobile }) {
             <div
               key={idx}
               style={{
-                background: '#181B22',
-                border: isOpen ? '1px solid rgba(147, 162, 250, 0.35)' : '1px solid rgba(255, 255, 255, 0.07)',
+                background: '#fbfcfa',
+                border: isOpen ? '1px solid rgba(22, 26, 23, 0.21)' : '1px solid rgba(22, 26, 23, 0.119)',
                 borderRadius: 14,
                 overflow: 'hidden',
                 transition: 'border-color 0.16s ease'
@@ -639,8 +639,8 @@ export function StoreFAQ({ isMobile }) {
                   gap: 12,
                   cursor: 'pointer',
                   textAlign: 'left',
-                  color: '#F3F4F8',
-                  fontSize: isMobile ? 13.5 : 14.5,
+                  color: '#161a17',
+                  fontSize: isMobile ? 14 : 14.5,
                   fontWeight: 600
                 }}
               >
@@ -648,7 +648,7 @@ export function StoreFAQ({ isMobile }) {
                 <ChevronDown
                   size={17}
                   style={{
-                    color: isOpen ? '#93A2FA' : '#8D93A5',
+                    color: isOpen ? '#161a17' : '#4d554f',
                     flexShrink: 0,
                     transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                     transition: 'transform 0.2s ease, color 0.2s ease'
@@ -667,9 +667,9 @@ export function StoreFAQ({ isMobile }) {
                   >
                     <div style={{
                       padding: isMobile ? '0 14px 14px' : '0 20px 16px',
-                      fontSize: 13,
+                      fontSize: 14,
                       lineHeight: 1.55,
-                      color: '#B8BDCB'
+                      color: '#3a423c'
                     }}>
                       {item.a}
                     </div>
@@ -684,94 +684,21 @@ export function StoreFAQ({ isMobile }) {
   );
 }
 
-export function StoreFooter({ isMobile, onOpenReviews }) {
+export function StoreFooter() {
   return (
-    <footer style={{
-      borderTop: '1px solid rgba(255, 255, 255, 0.07)',
-      background: '#111319',
-      marginTop: isMobile ? 24 : 40,
-      flexShrink: 0
-    }}>
-      <div style={{
-        maxWidth: 1360,
-        margin: '0 auto',
-        padding: isMobile ? '20px 14px 18px' : '40px 20px 32px',
-        display: 'grid',
-        gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : '1.4fr 1fr 1fr',
-        gap: isMobile ? 16 : 36
-      }}>
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          gridColumn: isMobile ? '1 / -1' : 'auto'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 34,
-              height: 34,
-              borderRadius: 10,
-              background: 'rgba(147, 162, 250, 0.14)',
-              border: '1px solid rgba(147, 162, 250, 0.32)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#93A2FA'
-            }}>
-              <Box size={18} />
-            </div>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#F3F4F8' }}>ANDE3D STORE</div>
-              <div style={{ fontSize: 11, color: '#8D93A5' }}>Майстерня 3D-виробів</div>
-            </div>
-          </div>
-          <p style={{ fontSize: 12.5, lineHeight: 1.55, color: '#8D93A5', margin: 0, maxWidth: 340 }}>
-            Власне виробництво 3D-друкованих фігурок, декору, аксесуарів та індивідуальних моделей з доставкою по всій Україні.
-          </p>
+    <footer className="a3-foot">
+      <div className="a3-wrap" style={{ paddingBlock: 44, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '20px 40px' }}>
+        <div>
+          <div className="a3-big" style={{ fontSize: 40, lineHeight: 1 }}>ANDE3D STORE</div>
+          <div style={{ marginTop: 8, fontSize: 15 }}>© 2026 Майстерня 3D-виробів</div>
         </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#F3F4F8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>
-            Навігація
-          </div>
-          {[
-            { href: '/', label: 'Головна' },
-            { href: '/hits', label: 'Хіти продажів' },
-            { href: '/catalog', label: 'Каталог виробів' }
-          ].map((l) => (
-            <Link key={l.href} href={l.href} style={{ fontSize: 13, color: '#8D93A5', textDecoration: 'none' }}>
-              {l.label}
-            </Link>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#F3F4F8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>
-            Сервіс
-          </div>
-          <Link href="/delivery" style={{ fontSize: 13, color: '#8D93A5', textDecoration: 'none' }}>
-            Доставка та оплата
-          </Link>
-          <Link href="/faq" style={{ fontSize: 13, color: '#8D93A5', textDecoration: 'none' }}>
-            Часті запитання
-          </Link>
-          {/* Тимчасово вимкнено особистий кабінет */}
-          {false && (
-            <Link href="/profile" style={{ fontSize: 13, color: '#8D93A5', textDecoration: 'none' }}>
-              Особистий кабінет та бонуси
-            </Link>
-          )}
-        </div>
-      </div>
-
-      <div style={{
-        borderTop: '1px solid rgba(255, 255, 255, 0.05)',
-        padding: isMobile ? '12px 14px' : '16px 20px',
-        textAlign: 'center'
-      }}>
-        <p style={{ fontSize: 11.5, color: '#8D93A5', fontWeight: 500, margin: 0 }}>
-          © 2026 ANDE3D STORE · Майстерня 3D виробів · Усі права захищено
-        </p>
+        <nav aria-label="Нижнє меню" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 26px' }}>
+          <Link href="/catalog">Каталог</Link>
+          <Link href="/hits">Хіти</Link>
+          <Link href="/custom-modeling">На замовлення</Link>
+          <Link href="/delivery">Доставка та оплата</Link>
+          <Link href="/faq">Питання</Link>
+        </nav>
       </div>
     </footer>
   );

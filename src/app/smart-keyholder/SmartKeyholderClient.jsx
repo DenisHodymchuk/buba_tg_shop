@@ -19,7 +19,7 @@ import Link from 'next/link';
 
 export default function SmartKeyholderClient() {
   const [openFaq, setOpenFaq] = useState(null);
-  const telegramManagerUrl = "https://t.me/buba_lab_manager";
+  const telegramManagerUrl = "https://t.me/ande_3d_manager";
 
   const models = [
     {

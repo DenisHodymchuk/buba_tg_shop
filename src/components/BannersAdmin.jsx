@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
+import { SnowSetting } from '@/components/FestiveDecor';
 import {
   Plus, Trash2, Edit3, ArrowUp, ArrowDown, Upload, Image as ImageIcon,
   Save, CheckCircle, Eye, EyeOff, Search, Package, X, ArrowRight, Loader2
@@ -248,6 +249,8 @@ export default function BannersAdmin({ products = [], categories = [], isMobile 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <SnowSetting />
+
       {/* Header Bar */}
       <div className="dusk-panel" style={{
         padding: isMobile ? '14px 16px' : '18px 22px',
