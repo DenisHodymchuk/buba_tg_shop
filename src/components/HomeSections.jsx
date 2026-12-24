@@ -5,6 +5,8 @@ import { ArrowUpRight } from 'lucide-react';
 import CompareCut from '@/components/CompareCut';
 import CategoryTile, { countLabel } from '@/components/CategoryTile';
 import ProductCard from '@/components/ProductCard';
+import SiteLink from '@/components/SiteLink';
+import { TILE_ACCENTS, colorOr, inkFor } from '@/lib/siteContent';
 
 // Перший товар великий (2 × 2), решта заповнює ряди без самотніх карток
 const pickRows = (list) => list.slice(0, list.length >= 9 ? 9 : list.length >= 5 ? 5 : 4);
@@ -13,7 +15,7 @@ const pad = { paddingTop: 'clamp(72px, 8vw, 112px)' };
 
 /* ---------- Категорії ---------- */
 
-export const TILE_ACCENTS = ['#ff7a5c', '#ff9dc0', '#8cc4ff', '#ffc64d'];
+export { TILE_ACCENTS };
 
 // Рендер замість фото, якщо в колекції ще немає жодного зображення
 const RENDERS = [
@@ -50,49 +52,84 @@ const restSize = (i, n) => {
   return '';
 };
 
-export function HomeCategories({ collections }) {
-  const top = collections.slice(0, 3);
-  const rest = collections.slice(3, 11);
+/** Порядок, приховані, назви й кольори плиток з адмінки. */
+export function arrangeTiles(collections, tiles) {
+  const pos = new Map((tiles.order || []).map((n, i) => [n, i]));
+  const at = (c) => (pos.has(c.name) ? pos.get(c.name) : 1000);
+  return collections
+    .filter((c) => !(tiles.hidden || []).includes(c.name))
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => at(a.c) - at(b.c) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
+export function HomeCategories({ collections, tiles, keyTile, products, onProduct }) {
+  const list = arrangeTiles(collections, tiles);
+  const top = list.slice(0, 3);
   if (top.length === 0) return null;
-  // Велика плитка + дві малі + ключниця складаються в рівний прямокутник; за меншої кількості малі розтягуються
-  const sizeOf = (i) => (i === 0 ? 'l' : top.length === 2 ? 'w' : '');
+  // Велика плитка + дві малі + широка складаються в рівний прямокутник; за меншої кількості малі розтягуються
+  const key = keyTile.active !== false;
+  const wide = !key && list.length > 3 ? list[3] : null;
+  const rest = list.slice(wide ? 4 : 3, wide ? 12 : 11);
+  const closed = key || wide;
+  const sizeOf = (i) => (i === 0 ? 'l' : top.length === 2 || !closed ? 'w' : '');
+  const tile = (c, i, size) => (
+    <CategoryTile
+      key={c.name}
+      name={tiles.titles?.[c.name] || c.name}
+      note={countLabel(c.count)}
+      href={catalogHref(c.name)}
+      cover={c.cover}
+      render={renderFor(c.name)}
+      accent={colorOr(tiles.colors?.[c.name], TILE_ACCENTS[i % TILE_ACCENTS.length])}
+      size={size}
+      focus={tiles.focus?.[c.name]}
+    />
+  );
 
   return (
-    <section className="a3-wrap" style={pad} aria-label="Категорії">
+    <section className="a3-wrap" data-site="tiles" style={pad} aria-label="Категорії">
       <div className="a3-cats">
-        {top.map((c, i) => (
-          <CategoryTile
-            key={c.name}
-            name={c.name}
-            note={countLabel(c.count)}
-            href={catalogHref(c.name)}
-            cover={c.cover}
-            render={renderFor(c.name)}
-            accent={TILE_ACCENTS[i]}
-            size={sizeOf(i)}
-          />
-        ))}
-        <Link href="/smart-keyholder" className="a3-tile a3-tile--w a3-tile--key" style={{ '--accent': '#ffb352', gridRow: top.length === 1 ? 'span 2' : undefined }}>
-          <img src="/images/smart-keyholder/man-dog-lake-lamp.jpg" alt="" loading="lazy" />
-          <span className="a3-tile__head">
-            <span className="a3-big a3-tile__name">Розумні ключниці</span>
-            <span className="a3-tile__note">Світло за рухом, 1 200 ₴</span>
-          </span>
-          <span className="a3-tile__go" aria-hidden="true"><ArrowUpRight size={22} strokeWidth={2.5} /></span>
-        </Link>
-        {rest.map((c, i) => (
-          <CategoryTile
-            key={c.name}
-            name={c.name}
-            note={countLabel(c.count)}
-            href={catalogHref(c.name)}
-            cover={c.cover}
-            render={renderFor(c.name)}
-            accent={TILE_ACCENTS[(i + 3) % TILE_ACCENTS.length]}
-            size={restSize(i, rest.length)}
-          />
-        ))}
+        {top.map((c, i) => tile(c, i, sizeOf(i)))}
+        {key && (
+          <SiteLink link={keyTile.link} title={keyTile.title} products={products} onProduct={onProduct} className="a3-tile a3-tile--w a3-tile--key" style={{ '--accent': colorOr(keyTile.color, '#ffb352'), gridRow: top.length === 1 ? 'span 2' : undefined }}>
+            {keyTile.image && <img src={keyTile.image} alt="" loading="lazy" />}
+            <span className="a3-tile__head">
+              <span className="a3-big a3-tile__name">{keyTile.title}</span>
+              {keyTile.note && <span className="a3-tile__note">{keyTile.note}</span>}
+            </span>
+            <span className="a3-tile__go" aria-hidden="true"><ArrowUpRight size={22} strokeWidth={2.5} /></span>
+          </SiteLink>
+        )}
+        {wide && tile(wide, 3, 'w')}
+        {rest.map((c, i) => tile(c, i + 3 + (wide ? 1 : 0), restSize(i, rest.length)))}
       </div>
+    </section>
+  );
+}
+
+/* ---------- Додаткові банери ---------- */
+
+/** Банери, які власник додає між розділами головної. */
+export function PromoStrips({ strips, place, products, onProduct }) {
+  const list = strips.filter((s) => s.place === place && s.active !== false);
+  if (list.length === 0) return null;
+  return (
+    <section className="a3-wrap" style={{ ...pad, display: 'grid', gap: 12 }} aria-label="Пропозиції">
+      {list.map((s) => {
+        const ground = colorOr(s.color, '#12141e');
+        const ink = inkFor(ground);
+        return (
+          <div key={s.id} data-site={`strip-${s.id}`} className="a3-strip" style={{ background: ground, color: ink }}>
+            {s.image && <img className={s.fit === 'object' ? 'is-object' : ''} src={s.image} alt="" loading="lazy" />}
+            <div className="a3-strip__txt">
+              <h2 className="a3-h2--xl">{s.title}</h2>
+              {s.text && <p>{s.text}</p>}
+              {s.button && <SiteLink link={s.link} title={s.title} products={products} onProduct={onProduct} className="a3-btn" style={{ background: ink, color: ground }}>{s.button}</SiteLink>}
+            </div>
+          </div>
+        );
+      })}
     </section>
   );
 }
@@ -142,29 +179,29 @@ export function HomeShelf({ products, loading, cart, addToCart, onProductClick }
 
 /* ---------- Розумна ключниця ---------- */
 
-export function KeyholderSection() {
+export function KeyholderSection({ data, products, onProduct }) {
   const [on, setOn] = useState(false);
   const [near, setNear] = useState(false);
   const mouse = (v) => (e) => { if (e.pointerType === 'mouse') setNear(v); };
 
   return (
-    <section className="a3-lamp" style={{ marginTop: 'clamp(80px, 9vw, 120px)' }}>
+    <section className="a3-lamp" data-site="lamp" style={{ marginTop: 'clamp(80px, 9vw, 120px)' }}>
       <div className="a3-lamp__in">
         <div className="a3-lamp__txt">
-          <h2 className="a3-h2--xl">Підійдіть ближче, і вона засвітиться</h2>
-          <p style={{ margin: 0, fontSize: 18, maxWidth: '46ch' }}>Ключниця бачить рух за 2–3 метри, вмикає тепле світло і сама гасне через 20 секунд.</p>
-          <dl>
-            <dt className="a3-big">7–14 днів</dt><dd>без заряджання</dd>
-            <dt className="a3-big">1,5 години</dt><dd>повна зарядка через Type-C</dd>
-            <dt className="a3-big">5 гачків</dt><dd>для зв’язок ключів</dd>
-          </dl>
+          <h2 className="a3-h2--xl">{data.title}</h2>
+          <p style={{ margin: 0, fontSize: 18, maxWidth: '46ch' }}>{data.text}</p>
+          {data.facts.length > 0 && (
+            <dl>
+              {data.facts.map(([a, b], i) => <React.Fragment key={i}><dt className="a3-big">{a}</dt><dd>{b}</dd></React.Fragment>)}
+            </dl>
+          )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            <Link href="/smart-keyholder" className="a3-btn" style={{ background: '#ffb352', color: '#1d1006' }}>Замовити за 1 200 ₴</Link>
+            {data.button && <SiteLink link={data.link} title={data.title} products={products} onProduct={onProduct} className="a3-btn" style={{ background: '#ffb352', color: '#1d1006' }}>{data.button}</SiteLink>}
             <button type="button" className="a3-btn a3-btn--line" aria-pressed={on} onClick={() => setOn(!on)}>{on ? 'Вимкнути світло' : 'Увімкнути світло'}</button>
           </div>
         </div>
         <div className={`a3-lamp__pic ${on || near ? 'is-lit' : ''}`} onPointerEnter={mouse(true)} onPointerLeave={mouse(false)}>
-          <img src="/images/smart-keyholder/deer-sunset-lamp.jpg" alt="Ключниця «Олені на заході сонця»" loading="lazy" />
+          {data.image && <img src={data.image} alt="" loading="lazy" />}
         </div>
       </div>
     </section>
@@ -173,14 +210,14 @@ export function KeyholderSection() {
 
 /* ---------- На замовлення ---------- */
 
-export function CustomSection() {
+export function CustomSection({ data, products, onProduct }) {
   return (
-    <section className="a3-wrap a3-custom" style={pad}>
-      <CompareCut />
+    <section className="a3-wrap a3-custom" data-site="custom" style={pad}>
+      {data.image ? <img className="a3-custom__pic" src={data.image} alt="" loading="lazy" /> : <CompareCut />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24, alignItems: 'flex-start' }}>
-        <h2 className="a3-h2--xl">Надрукуємо те, чого немає в каталозі</h2>
-        <p style={{ margin: 0, fontSize: 18, maxWidth: '44ch' }}>Від простої деталі до складного механізму. Надішліть фото, заміри, креслення або STL. Вартість і термін назвемо після аналізу моделі.</p>
-        <Link href="/custom-modeling" className="a3-btn">Надіслати ідею</Link>
+        <h2 className="a3-h2--xl">{data.title}</h2>
+        {data.text && <p style={{ margin: 0, fontSize: 18, maxWidth: '44ch' }}>{data.text}</p>}
+        {data.button && <SiteLink link={data.link} title={data.title} products={products} onProduct={onProduct} className="a3-btn">{data.button}</SiteLink>}
       </div>
     </section>
   );
@@ -188,18 +225,11 @@ export function CustomSection() {
 
 /* ---------- Доставка й оплата ---------- */
 
-const FACTS = [
-  ['По Україні', 'Нова Пошта та Укрпошта. Від 3 000 ₴ доставка безкоштовна.'],
-  ['За кордон', 'Нова Пошта та Укрпошта.'],
-  ['Оплата', 'Карткою онлайн або післяплата з авансом 50%.'],
-  ['Матеріали', 'PLA для декору та іграшок, міцніший PETG для підставок і деталей.']
-];
-
-export function DeliveryFacts() {
+export function DeliveryFacts({ data }) {
   return (
-    <section className="a3-wrap" style={{ ...pad, paddingBottom: 56 }}>
-      <h2 className="a3-h2" style={{ marginBottom: 28 }}>Доставка й оплата</h2>
-      {FACTS.map(([a, b]) => <div key={a} className="a3-row"><strong>{a}</strong><span>{b}</span></div>)}
+    <section className="a3-wrap" data-site="delivery" style={{ ...pad, paddingBottom: 56 }}>
+      <h2 className="a3-h2" style={{ marginBottom: 28 }}>{data.title}</h2>
+      {data.rows.map(([a, b], i) => <div key={i} className="a3-row"><strong>{a}</strong><span>{b}</span></div>)}
     </section>
   );
 }

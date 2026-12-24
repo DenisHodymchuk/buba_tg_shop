@@ -13,29 +13,31 @@ export function countLabel(n) {
 }
 
 /** Плитка колекції: велика кольорова назва, під нею виріб на власному тлі. */
-export default function CategoryTile({ name, note, href, cover, render, accent, size = '' }) {
+export default function CategoryTile({ name, note, href, cover, render, accent, size = '', focus }) {
   const [edge, setEdge] = useState(null);
   const [plainLoad, setPlainLoad] = useState(false);
   const done = useRef(false);
 
   const onLoad = (e) => {
-    if (plainLoad || done.current) return;
+    if (plainLoad) { setEdge({ flat: false }); return; }
+    if (done.current) return;
     done.current = true;
     const t = photoEdge(e.currentTarget);
-    if (t) setEdge(t);
+    setEdge(t || { flat: false });
   };
 
   const style = { '--accent': accent };
-  if (cover && edge) style.backgroundColor = edge.color;
+  if (cover && edge?.flat) style.backgroundColor = edge.color;
 
   return (
-    <Link href={href} className={`a3-tile ${size ? `a3-tile--${size}` : ''} ${cover && edge?.light ? 'is-light' : ''} ${cover ? '' : 'is-render'}`} style={style}>
+    <Link href={href} className={`a3-tile ${size ? `a3-tile--${size}` : ''} ${cover && edge?.light ? 'is-light' : ''} ${cover && edge && !edge.flat ? 'is-photo' : ''} ${cover ? '' : 'is-render'}`} style={style}>
       {cover ? (
         <img
           key={plainLoad ? 'plain' : 'cors'}
           src={cover}
           alt=""
           loading="lazy"
+          style={edge && !edge.flat ? { objectPosition: `50% ${focus ?? 70}%` } : undefined}
           crossOrigin={plainLoad ? undefined : 'anonymous'}
           onLoad={onLoad}
           onError={() => setPlainLoad(true)}

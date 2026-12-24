@@ -53,7 +53,10 @@ export function photoEdge(img) {
     // медіана стійка до деталей виробу, що торкаються краю
     const mid = [0, 1, 2].map((c) => px.map((p) => p[c]).sort((a, b) => a - b)[px.length >> 1]);
     const lum = mid[0] * 0.3 + mid[1] * 0.59 + mid[2] * 0.11;
-    res = { color: `rgb(${mid.join(' ')})`, rgb: mid.join(' '), light: lum > 120, dark: lum < 60 };
+    // рівне студійне тло чи звичайна кімната: лише рівне можна непомітно продовжити кольором
+    const near = px.filter((p) => Math.abs(p[0] - mid[0]) + Math.abs(p[1] - mid[1]) + Math.abs(p[2] - mid[2]) < 42).length;
+    const flat = near / px.length > 0.86;
+    res = { color: `rgb(${mid.join(' ')})`, rgb: mid.join(' '), flat, light: flat && lum > 120, dark: flat && lum < 60 };
   } catch {
     res = null;
   }

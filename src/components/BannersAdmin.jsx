@@ -1,1028 +1,468 @@
 "use client";
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SnowSetting } from '@/components/FestiveDecor';
-import {
-  Plus, Trash2, Edit3, ArrowUp, ArrowDown, Upload, Image as ImageIcon,
-  Save, CheckCircle, Eye, EyeOff, Search, Package, X, ArrowRight, Loader2
-} from 'lucide-react';
+import SitePreview from '@/components/SitePreview';
+import { Color, Field, LinkTo, Photo, Pick, ProductsPick, Rows, Text, readEdge } from '@/components/SiteEditorFields';
+import { CONTENT_KEY, COVERS_KEY, DEFAULT_CONTENT, OBJECTS, SPOOLS, TILE_ACCENTS, mergeContent } from '@/lib/siteContent';
 
-const EMPTY_FORM = {
-  id: '',
-  title: '',
-  accent_title: '',
-  subtitle: '',
-  button_text: '',
-  image_url: '',
-  action_type: 'products',
-  product_ids: [],
-  category: '',
-  url: '/catalog',
-  is_active: true
-};
+const SECTIONS = [
+  ['Головна', [['hero', 'Банери вгорі'], ['tiles', 'Категорії'], ['strips', 'Додаткові банери'], ['lamp', 'Про ключницю'], ['custom', 'Друк на замовлення'], ['delivery', 'Доставка й оплата']]],
+  ['Інші сторінки', [['hits', 'Хіти'], ['order', 'На замовлення']]],
+  ['Оформлення', [['snow', 'Сніг']]]
+];
+const PAGE = { hits: '/hits', order: '/custom-modeling' };
+const PLACES = [['tiles', 'Після категорій'], ['shelf', 'Після товарів'], ['end', 'Перед доставкою']];
+const DARKS = [['Нічний', '#12141e'], ['Кава', '#150d08'], ...SPOOLS.map(([n, c]) => [n, c])];
+const LIGHTS = [['Кораловий', '#ff7a5c'], ['Рожевий', '#ff9dc0'], ['Блакитний', '#8cc4ff'], ['Жовтий', '#ffc64d'], ['М’ятний', '#7fe0b8'], ['Бузковий', '#c3a6ff'], ['Білий', '#fbfcfa']];
 
-export default function BannersAdmin({ products = [], categories = [], isMobile = false }) {
-  const [banners, setBanners] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [savedToast, setSavedToast] = useState(false);
-  const [uploading, setUploading] = useState(false);
+// Незбережені правки переживають перехід між вкладками адмінки
+let kept = null;
 
-  const [editingIndex, setEditingIndex] = useState(null); // null = list, -1 = new, >=0 = edit index
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [productSearch, setProductSearch] = useState('');
-  const [collectionCovers, setCollectionCovers] = useState({});
-  const [uploadingCollection, setUploadingCollection] = useState('');
-  const [pickingCollection, setPickingCollection] = useState(null);
-  const [collectionPickerSearch, setCollectionPickerSearch] = useState('');
+const newId = (p) => `${p}-${Date.now().toString(36)}`;
+
+export default function BannersAdmin({ products = [], categories = [] }) {
+  const [content, setContent] = useState(() => kept?.content || mergeContent(null));
+  const [covers, setCovers] = useState(() => kept?.covers || {});
+  const [saved, setSaved] = useState(() => kept?.saved || '');
+  const [state, setState] = useState(() => (kept ? 'ready' : 'loading')); // loading | ready | saving | failed
+  const [justSaved, setJustSaved] = useState(false);
+  const [section, setSection] = useState('hero');
+  const [heroId, setHeroId] = useState('');
+  const [stripId, setStripId] = useState('');
 
   useEffect(() => {
+    if (kept) return undefined;
+    let alive = true;
     async function load() {
-      setLoading(true);
-      if (!supabase) {
-        setLoading(false);
-        return;
-      }
-      const { data } = await supabase
-        .from('settings')
-        .select('key, value')
-        .in('key', ['store_banners', 'collection_covers']);
-      if (Array.isArray(data)) {
-        const bannersRow = data.find(r => r.key === 'store_banners');
-        const coversRow = data.find(r => r.key === 'collection_covers');
-        if (bannersRow && Array.isArray(bannersRow.value)) {
-          setBanners(bannersRow.value);
-        }
-        if (coversRow && coversRow.value && typeof coversRow.value === 'object') {
-          setCollectionCovers(coversRow.value);
-        }
-      }
-      setLoading(false);
+      if (!supabase) { setState('failed'); return; }
+      const { data, error } = await supabase.from('settings').select('key, value').in('key', [CONTENT_KEY, COVERS_KEY]);
+      if (!alive) return;
+      if (error || !Array.isArray(data)) { setState('failed'); return; }
+      const c = mergeContent(data.find((r) => r.key === CONTENT_KEY)?.value);
+      const v = data.find((r) => r.key === COVERS_KEY)?.value;
+      const cov = v && typeof v === 'object' ? v : {};
+      setContent(c);
+      setCovers(cov);
+      setSaved(JSON.stringify([c, cov]));
+      setState('ready');
     }
     load();
+    return () => { alive = false; };
   }, []);
 
-  const persistCollectionCovers = async (nextCovers) => {
-    setCollectionCovers(nextCovers);
-    if (!supabase) return;
-    setSaving(true);
-    const { error } = await supabase
-      .from('settings')
-      .upsert({ key: 'collection_covers', value: nextCovers }, { onConflict: 'key' });
-    setSaving(false);
-    if (!error) {
-      setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 2200);
-    } else {
-      alert('Помилка збереження обкладинок: ' + error.message);
-    }
-  };
+  const dirty = state !== 'loading' && state !== 'failed' && saved !== JSON.stringify([content, covers]);
 
-  const handleCollectionPhotoUpload = async (catName, e) => {
-    const file = e.target.files?.[0];
-    if (!file || !supabase) return;
-    setUploadingCollection(catName);
-    try {
-      const ext = file.name.split('.').pop() || 'png';
-      const fileName = `collections/col-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from('products')
-        .upload(fileName, file, { upsert: true });
-      if (uploadError) throw uploadError;
-      const { data: { publicUrl } } = supabase.storage
-        .from('products')
-        .getPublicUrl(fileName);
-      await persistCollectionCovers({ ...collectionCovers, [catName]: publicUrl });
-    } catch (err) {
-      alert('Не вдалося завантажити фото колекції: ' + (err.message || err));
-    } finally {
-      setUploadingCollection('');
-      e.target.value = '';
-    }
-  };
+  useEffect(() => {
+    if (state === 'ready') kept = dirty ? { content, covers, saved } : null;
+  }, [content, covers, saved, dirty, state]);
 
-  const persistBanners = async (nextBanners) => {
-    setBanners(nextBanners);
-    if (!supabase) return;
-    setSaving(true);
-    const { error } = await supabase
-      .from('settings')
-      .upsert({ key: 'store_banners', value: nextBanners }, { onConflict: 'key' });
-    setSaving(false);
-    if (!error) {
-      setSavedToast(true);
-      setTimeout(() => setSavedToast(false), 2200);
-    } else {
-      alert('Помилка збереження банерів: ' + error.message);
-    }
-  };
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !supabase) return;
-    setUploading(true);
-    try {
-      const ext = file.name.split('.').pop() || 'png';
-      const fileName = `banners/banner-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from('products')
-        .upload(fileName, file, { upsert: true });
-      if (uploadError) throw uploadError;
-      const { data: { publicUrl } } = supabase.storage
-        .from('products')
-        .getPublicUrl(fileName);
-      setForm(prev => ({ ...prev, image_url: publicUrl }));
-    } catch (err) {
-      alert('Не вдалося завантажити фото: ' + (err.message || err));
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
-  };
-
-  const openNewForm = () => {
-    setForm({ ...EMPTY_FORM, id: `banner-${Date.now()}` });
-    setProductSearch('');
-    setEditingIndex(-1);
-  };
-
-  const openEditForm = (idx) => {
-    const target = banners[idx];
-    setForm({
-      ...EMPTY_FORM,
-      ...target,
-      product_ids: Array.isArray(target.product_ids) ? target.product_ids.map(String) : []
-    });
-    setProductSearch('');
-    setEditingIndex(idx);
-  };
-
-  const handleSaveForm = async (e) => {
-    e.preventDefault();
-    const cleaned = {
-      ...form,
-      id: form.id || `banner-${Date.now()}`,
-      product_ids: Array.isArray(form.product_ids) ? form.product_ids : []
-    };
-    let next;
-    if (editingIndex === -1) {
-      next = [...banners, cleaned];
-    } else {
-      next = banners.map((b, i) => (i === editingIndex ? cleaned : b));
-    }
-    await persistBanners(next);
-    setEditingIndex(null);
-  };
-
-  const toggleProductInForm = (pid) => {
-    const sid = String(pid);
-    setForm(prev => {
-      const exists = prev.product_ids.includes(sid);
-      return {
-        ...prev,
-        product_ids: exists
-          ? prev.product_ids.filter(id => id !== sid)
-          : [...prev.product_ids, sid]
-      };
-    });
-  };
-
-  const moveBanner = async (idx, delta) => {
-    const target = idx + delta;
-    if (target < 0 || target >= banners.length) return;
-    const next = [...banners];
-    const [item] = next.splice(idx, 1);
-    next.splice(target, 0, item);
-    await persistBanners(next);
-  };
-
-  const toggleActive = async (idx) => {
-    const next = banners.map((b, i) => (i === idx ? { ...b, is_active: b.is_active === false } : b));
-    await persistBanners(next);
-  };
-
-  const deleteBanner = async (idx) => {
-    if (!confirm('Видалити цей банер?')) return;
-    const next = banners.filter((_, i) => i !== idx);
-    await persistBanners(next);
-  };
-
-  const filteredProducts = useMemo(() => {
-    const q = productSearch.trim().toLowerCase();
-    const list = products.filter(p => !p.is_hidden);
-    if (!q) return list;
-    return list.filter(p =>
-      p.name?.toLowerCase().includes(q) ||
-      p.category?.toLowerCase().includes(q)
+  const save = async () => {
+    setState('saving');
+    const { error } = await supabase.from('settings').upsert(
+      [{ key: CONTENT_KEY, value: content }, { key: COVERS_KEY, value: covers }],
+      { onConflict: 'key' }
     );
-  }, [products, productSearch]);
-
-  const categoryNames = useMemo(() => {
-    const set = new Set();
-    categories.forEach(c => c?.name && set.add(c.name));
-    products.forEach(p => p?.category && set.add(p.category));
-    return Array.from(set).sort();
-  }, [categories, products]);
-
-  const describeAction = (b) => {
-    if (b.action_type === 'products') {
-      const count = Array.isArray(b.product_ids) ? b.product_ids.length : 0;
-      if (count === 1) {
-        const p = products.find(pr => String(pr.id) === String(b.product_ids[0]));
-        return p ? `Товар: ${p.name}` : '1 вибраний товар';
-      }
-      return `Підбірка товарів: ${count} шт.`;
-    }
-    if (b.action_type === 'category') {
-      return b.category ? `Категорія: ${b.category}` : 'Категорія не вибрана';
-    }
-    return `Посилання: ${b.url || '/catalog'}`;
+    setState('ready');
+    if (error) { alert(`Не збереглося: ${error.message}. Правки лишилися тут, спробуйте ще раз.`); return; }
+    setSaved(JSON.stringify([content, covers]));
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 2500);
   };
 
-  if (loading) {
-    return (
-      <div className="dusk-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--color-muted)' }}>
-        Завантаження банерів...
-      </div>
-    );
-  }
+  const discard = () => {
+    if (!confirm('Скасувати всі незбережені зміни?')) return;
+    const [c, v] = JSON.parse(saved);
+    setContent(c);
+    setCovers(v);
+  };
+
+  const patch = (key, v) => setContent((c) => ({ ...c, [key]: typeof v === 'function' ? v(c[key]) : Array.isArray(c[key]) ? v : { ...c[key], ...v } }));
+  const reset = () => {
+    if (!confirm('Повернути цей розділ до початкового вигляду? На сайті це з’явиться після збереження.')) return;
+    setContent((c) => ({ ...c, [section]: DEFAULT_CONTENT[section], ...(section === 'tiles' ? { keyTile: DEFAULT_CONTENT.keyTile } : null) }));
+  };
+
+  // категорії в тому ж порядку, що й на сайті
+  const cats = useMemo(() => {
+    const m = new Map();
+    products.forEach((p) => {
+      if (p.is_hidden || !p.category) return;
+      const x = m.get(p.category) || { name: p.category, count: 0, auto: '' };
+      x.count += 1;
+      if (!x.auto && p.image_url) x.auto = p.image_url;
+      m.set(p.category, x);
+    });
+    return [...m.values()].sort((a, b) => b.count - a.count);
+  }, [products]);
+  const catNames = useMemo(() => [...new Set([...cats.map((c) => c.name), ...categories.map((c) => c?.name).filter(Boolean)])], [cats, categories]);
+
+  if (state === 'loading') return <div className="dusk-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--color-muted)' }}>Завантажую налаштування сайту…</div>;
+  if (state === 'failed') return <div className="dusk-panel" style={{ padding: 48, textAlign: 'center' }}>Не вдалося прочитати налаштування. Перевірте інтернет і оновіть сторінку.</div>;
+
+  const common = { products, categories: catNames };
+  const hero = content.hero.find((x) => x.id === heroId) || content.hero[0];
+  const strip = content.strips.find((x) => x.id === stripId) || content.strips[0];
+  const page = PAGE[section] || '/';
+  const focus = section === 'strips' ? (strip ? `strip-${strip.id}` : 'tiles') : section === 'snow' ? 'hero' : section;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <SnowSetting />
-
-      {/* Header Bar */}
-      <div className="dusk-panel" style={{
-        padding: isMobile ? '14px 16px' : '18px 22px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 12
-      }}>
+    <div className="se">
+      <Styles />
+      <div className="dusk-panel se-bar">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
-              Банери головної сторінки
-            </h2>
-            {savedToast && (
-              <span className="dusk-badge dusk-badge--accent" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <CheckCircle size={12} /> Збережено
-              </span>
-            )}
-            {saving && <Loader2 size={15} className="animate-spin" style={{ color: 'var(--color-accent)' }} />}
-          </div>
-          {!isMobile && (
-            <p style={{ fontSize: 12.5, color: 'var(--color-muted)', margin: '4px 0 0' }}>
-              Керуйте слайдером у шапці магазину та обирайте, які товари чи категорії відкриває кожен банер.
-            </p>
-          )}
+          <h2>Вигляд сайту</h2>
+          <p role="status">{dirty ? 'Є незбережені зміни. На сайті їх поки не видно.' : justSaved ? 'Збережено, покупці вже бачать нову версію.' : 'Усе збережено.'}</p>
         </div>
-
-        {editingIndex === null ? (
-          <button type="button" onClick={openNewForm} className="dusk-btn dusk-btn--primary">
-            <Plus size={15} />
-            <span>Додати банер</span>
+        <div className="se-bar__btns">
+          <a className="dusk-btn" href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /><span>Відкрити сайт</span></a>
+          {dirty && <button type="button" className="dusk-btn" onClick={discard}>Скасувати зміни</button>}
+          <button type="button" className="dusk-btn dusk-btn--primary" disabled={!dirty || state === 'saving'} onClick={save}>
+            {state === 'saving' ? <Loader2 size={15} className="animate-spin" /> : justSaved && !dirty ? <Check size={15} /> : <Save size={15} />}
+            <span>{state === 'saving' ? 'Зберігаю' : 'Зберегти на сайт'}</span>
           </button>
-        ) : (
-          <button type="button" onClick={() => setEditingIndex(null)} className="dusk-btn">
-            <X size={15} />
-            <span>Назад до списку</span>
-          </button>
-        )}
+        </div>
       </div>
 
-      {/* Add / Edit Form */}
-      {editingIndex !== null ? (
-        <form onSubmit={handleSaveForm} className="dusk-panel" style={{ padding: isMobile ? 16 : 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Live Preview */}
-          <div>
-            <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Попередній перегляд
-            </div>
-            <div style={{
-              position: 'relative',
-              width: '100%',
-              height: isMobile ? 170 : 220,
-              borderRadius: 16,
-              overflow: 'hidden',
-              background: '#13151B',
-              border: '1px solid rgba(255, 255, 255, 0.1)'
-            }}>
-              {form.image_url ? (
-                <img src={form.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }} />
-              ) : (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-muted)', fontSize: 13 }}>
-                  Завантажте зображення банера
-                </div>
-              )}
-              {(form.title || form.accent_title || form.subtitle || form.button_text) && (
-                <div style={{
-                    position: 'relative',
-                    zIndex: 2,
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'flex-start',
-                    padding: isMobile ? '14px 18px' : '20px 32px',
-                    maxWidth: '62%',
-                    gap: 6
-                  }}>
-                    {(form.title || form.accent_title) && (
-                      <div style={{ fontSize: isMobile ? 18 : 28, fontWeight: 800, color: '#F3F4F8', lineHeight: 1.08, textTransform: 'uppercase' }}>
-                        {form.title}{' '}
-                        {form.accent_title && <span style={{ color: '#93A2FA' }}>{form.accent_title}</span>}
-                      </div>
-                    )}
-                    {form.subtitle && (
-                      <div style={{ fontSize: isMobile ? 11.5 : 13.5, color: '#D4D8E3' }}>{form.subtitle}</div>
-                    )}
-                    {form.button_text && (
-                      <span style={{
-                        marginTop: 4,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        height: 32,
-                        padding: '0 14px',
-                        borderRadius: 999,
-                        background: '#93A2FA',
-                        color: '#13151B',
-                        fontSize: 12,
-                        fontWeight: 700
-                      }}>
-                        <span>{form.button_text}</span>
-                        <ArrowRight size={13} />
-                      </span>
-                    )}
-                </div>
-              )}
-            </div>
+      <nav className="se-nav" aria-label="Розділи сайту">
+        {SECTIONS.map(([group, items]) => (
+          <div key={group}>
+            <span>{group}</span>
+            {items.map(([id, name]) => <button key={id} type="button" aria-pressed={section === id} className={section === id ? 'is-on' : ''} onClick={() => setSection(id)}>{name}</button>)}
           </div>
+        ))}
+      </nav>
 
-          {/* Image Upload & Text Fields */}
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 14 }}>
-            <div style={{ gridColumn: isMobile ? 'auto' : '1 / -1' }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 6 }}>
-                Зображення банера (рекомендовано широкоформатне, напр. 1600×500)
-              </label>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input
-                  type="text"
-                  className="dusk-input"
-                  value={form.image_url}
-                  onChange={e => setForm(prev => ({ ...prev, image_url: e.target.value }))}
-                  placeholder="https://... або завантажте файл"
-                  style={{ flex: 1, minWidth: 200 }}
-                />
-                <label className="dusk-btn" style={{ cursor: 'pointer', flexShrink: 0 }}>
-                  {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                  <span>{uploading ? 'Завантаження...' : 'Завантажити фото'}</span>
-                  <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
-                </label>
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 6 }}>
-                Заголовок
-              </label>
-              <input
-                type="text"
-                className="dusk-input"
-                value={form.title}
-                onChange={e => setForm(prev => ({ ...prev, title: e.target.value }))}
-                placeholder="Наприклад: МІНІСВІТИ"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 6 }}>
-                Акцентне слово (підсвічується синім)
-              </label>
-              <input
-                type="text"
-                className="dusk-input"
-                value={form.accent_title}
-                onChange={e => setForm(prev => ({ ...prev, accent_title: e.target.value }))}
-                placeholder="Наприклад: 3D"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 6 }}>
-                Підзаголовок
-              </label>
-              <input
-                type="text"
-                className="dusk-input"
-                value={form.subtitle}
-                onChange={e => setForm(prev => ({ ...prev, subtitle: e.target.value }))}
-                placeholder="Маленькі світи з великим характером"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 6 }}>
-                Текст кнопки
-              </label>
-              <input
-                type="text"
-                className="dusk-input"
-                value={form.button_text}
-                onChange={e => setForm(prev => ({ ...prev, button_text: e.target.value }))}
-                placeholder="Дивитися колекцію"
-              />
-            </div>
-          </div>
-
-          {/* Click Action */}
-          <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 8 }}>
-                Що відкриває банер при натисканні
-              </label>
-              <div className="dusk-segmented" style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
-                {[
-                  { id: 'products', label: 'Вибрані товари' },
-                  { id: 'category', label: 'Категорія' },
-                  { id: 'url', label: 'Своє посилання' }
-                ].map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setForm(prev => ({ ...prev, action_type: opt.id }))}
-                    className={`dusk-segmented-btn ${form.action_type === opt.id ? 'is-active' : ''}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {form.action_type === 'products' && (
-              <div style={{
-                background: 'var(--color-paper)',
-                border: '1px solid var(--color-rule)',
-                borderRadius: 12,
-                padding: 12,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
-                    <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)' }} />
-                    <input
-                      type="text"
-                      className="dusk-input"
-                      value={productSearch}
-                      onChange={e => setProductSearch(e.target.value)}
-                      placeholder="Пошук товару для прив'язки..."
-                      style={{ paddingLeft: 32 }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="dusk-badge dusk-badge--accent dusk-num">
-                      Обрано: {form.product_ids.length}
-                    </span>
-                    {form.product_ids.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setForm(prev => ({ ...prev, product_ids: [] }))}
-                        className="dusk-btn"
-                        style={{ height: 30, fontSize: 11.5 }}
-                      >
-                        Очистити
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>
-                  Обери 1 товар — банер відкриє його картку. Обери 2+ товари — банер відкриє цю підбірку в каталозі.
-                </div>
-
-                <div style={{
-                  maxHeight: 260,
-                  overflowY: 'auto',
-                  display: 'grid',
-                  gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))',
-                  gap: 6
-                }}>
-                  {filteredProducts.map(p => {
-                    const checked = form.product_ids.includes(String(p.id));
-                    return (
-                      <label
-                        key={p.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '7px 10px',
-                          borderRadius: 10,
-                          cursor: 'pointer',
-                          background: checked ? 'rgba(147, 162, 250, 0.14)' : 'var(--color-paper-2)',
-                          border: checked ? '1px solid rgba(147, 162, 250, 0.4)' : '1px solid var(--color-rule)'
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleProductInForm(p.id)}
-                          style={{ accentColor: '#93A2FA', flexShrink: 0 }}
-                        />
-                        {p.image_url ? (
-                          <img src={p.image_url} alt="" style={{ width: 34, height: 34, borderRadius: 7, objectFit: 'cover', flexShrink: 0 }} />
-                        ) : (
-                          <div style={{ width: 34, height: 34, borderRadius: 7, background: 'var(--color-paper)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <Package size={14} style={{ color: 'var(--color-muted)' }} />
-                          </div>
-                        )}
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--color-ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {p.name}
-                          </div>
-                          <div className="dusk-num" style={{ fontSize: 11, color: 'var(--color-muted)' }}>
-                            {p.category ? `${p.category} · ` : ''}{p.price} ₴
-                          </div>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {form.action_type === 'category' && (
-              <div>
-                <select
-                  className="dusk-input"
-                  value={form.category}
-                  onChange={e => setForm(prev => ({ ...prev, category: e.target.value }))}
-                  style={{ maxWidth: 360 }}
-                >
-                  <option value="">Оберіть категорію...</option>
-                  {categoryNames.map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {form.action_type === 'url' && (
-              <div>
-                <input
-                  type="text"
-                  className="dusk-input"
-                  value={form.url}
-                  onChange={e => setForm(prev => ({ ...prev, url: e.target.value }))}
-                  placeholder="/catalog, /hits, /custom-modeling або https://..."
-                  style={{ maxWidth: 460 }}
-                />
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 6 }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, color: 'var(--color-ink-2)' }}>
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={e => setForm(prev => ({ ...prev, is_active: e.target.checked }))}
-                style={{ accentColor: '#93A2FA' }}
-              />
-              <span>Показувати банер у магазині</span>
-            </label>
-
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" onClick={() => setEditingIndex(null)} className="dusk-btn">
-                Скасувати
-              </button>
-              <button type="submit" disabled={saving} className="dusk-btn dusk-btn--primary">
-                <Save size={15} />
-                <span>{saving ? 'Збереження...' : 'Зберегти банер'}</span>
-              </button>
-            </div>
-          </div>
-        </form>
-      ) : banners.length === 0 ? (
-        <div className="dusk-panel" style={{ padding: 48, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-          <ImageIcon size={34} style={{ color: 'var(--color-muted)', opacity: 0.5 }} />
-          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-ink)' }}>
-            Поки що немає власних банерів
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--color-muted)', maxWidth: 420 }}>
-            Зараз у магазині показується стандартний банер. Додай свій перший слайд і прив’яжи потрібні товари або категорію.
-          </div>
-          <button type="button" onClick={openNewForm} className="dusk-btn dusk-btn--primary">
-            <Plus size={15} />
-            <span>Створити перший банер</span>
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {banners.map((b, idx) => (
-            <div
-              key={b.id || idx}
-              className="dusk-panel"
-              style={{
-                padding: isMobile ? 12 : 14,
-                display: 'flex',
-                alignItems: isMobile ? 'flex-start' : 'center',
-                justifyContent: 'space-between',
-                flexDirection: isMobile ? 'column' : 'row',
-                gap: 14,
-                opacity: b.is_active === false ? 0.55 : 1
-              }}
+      <div className="se-grid">
+        <div className="dusk-panel se-form">
+          {section === 'hero' && (
+            <Items
+              items={content.hero}
+              current={hero?.id}
+              onCurrent={setHeroId}
+              onChange={(v) => patch('hero', v)}
+              keepOne
+              addLabel="Додати банер"
+              make={() => ({ id: newId('b'), active: true, tab: 'Новий', kind: 'object', object: 'bear', color: '#7db0e2', spools: false, fit: 'object', image: '', title: 'Новий банер', text: '', button: 'Дивитися', link: { type: 'url', url: '/catalog' } })}
+              nameOf={(x) => x.title}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, flex: 1 }}>
-                <div style={{
-                  width: isMobile ? 88 : 132,
-                  height: isMobile ? 54 : 72,
-                  borderRadius: 10,
-                  overflow: 'hidden',
-                  background: '#13151B',
-                  border: '1px solid var(--color-rule)',
-                  flexShrink: 0
-                }}>
-                  {b.image_url ? (
-                    <img src={b.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <ImageIcon size={20} style={{ color: 'var(--color-muted)' }} />
-                    </div>
-                  )}
-                </div>
+              {(x, set) => <SlideForm x={x} set={set} {...common} hero />}
+            </Items>
+          )}
 
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--color-ink)' }}>
-                      {b.title || 'Без заголовка'} {b.accent_title && <span style={{ color: 'var(--color-accent)' }}>{b.accent_title}</span>}
-                    </span>
-                    <span className={`dusk-badge ${b.is_active === false ? '' : 'dusk-badge--accent'}`}>
-                      {b.is_active === false ? 'Прихований' : 'Активний'}
-                    </span>
-                  </div>
-                  {b.subtitle && (
-                    <div style={{ fontSize: 12.5, color: 'var(--color-muted)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {b.subtitle}
-                    </div>
-                  )}
-                  <div style={{ fontSize: 12, color: 'var(--color-accent)', fontWeight: 600, marginTop: 4 }}>
-                    {describeAction(b)}
-                  </div>
-                </div>
-              </div>
+          {section === 'tiles' && <TilesForm content={content} patch={patch} covers={covers} setCovers={setCovers} cats={cats} {...common} />}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <button type="button" onClick={() => moveBanner(idx, -1)} disabled={idx === 0} className="dusk-btn" title="Вгору" style={{ padding: '0 8px' }}>
-                  <ArrowUp size={14} />
-                </button>
-                <button type="button" onClick={() => moveBanner(idx, 1)} disabled={idx === banners.length - 1} className="dusk-btn" title="Вниз" style={{ padding: '0 8px' }}>
-                  <ArrowDown size={14} />
-                </button>
-                <button type="button" onClick={() => toggleActive(idx)} className="dusk-btn" title={b.is_active === false ? 'Увімкнути' : 'Приховати'} style={{ padding: '0 8px' }}>
-                  {b.is_active === false ? <Eye size={14} /> : <EyeOff size={14} />}
-                </button>
-                <button type="button" onClick={() => openEditForm(idx)} className="dusk-btn" title="Редагувати">
-                  <Edit3 size={14} />
-                  <span>Змінити</span>
-                </button>
-                <button type="button" onClick={() => deleteBanner(idx)} className="dusk-btn" title="Видалити" style={{ color: 'var(--color-danger)', padding: '0 8px' }}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
+          {section === 'strips' && (
+            <>
+              <p className="se-hint">Широкі банери між розділами головної: акція, новинка, оголошення.</p>
+              <Items
+                items={content.strips}
+                current={strip?.id}
+                onCurrent={setStripId}
+                onChange={(v) => patch('strips', v)}
+                addLabel="Додати банер"
+                make={() => ({ id: newId('s'), active: true, place: 'tiles', color: '#12141e', fit: 'object', image: '', title: 'Новий банер', text: '', button: 'Дивитися', link: { type: 'url', url: '/catalog' } })}
+                nameOf={(x) => x.title}
+              >
+                {(x, set) => <SlideForm x={x} set={set} {...common} />}
+              </Items>
+            </>
+          )}
+
+          {section === 'lamp' && (
+            <>
+              <Shown value={content.lamp.active} onChange={(active) => patch('lamp', { active })} />
+              <Text label="Заголовок" value={content.lamp.title} max={90} onChange={(title) => patch('lamp', { title })} />
+              <Text label="Текст" area value={content.lamp.text} max={300} onChange={(text) => patch('lamp', { text })} />
+              <Rows label="Цифри" max={4} names={['Велике число', 'Пояснення']} value={content.lamp.facts} onChange={(facts) => patch('lamp', { facts })} />
+              <Text label="Текст кнопки" value={content.lamp.button} max={40} onChange={(button) => patch('lamp', { button })} />
+              <LinkTo value={content.lamp.link} onChange={(link) => patch('lamp', { link })} {...common} />
+              <Photo label="Фото" value={content.lamp.image} onChange={(image) => patch('lamp', { image })} products={products} />
+            </>
+          )}
+
+          {section === 'custom' && (
+            <>
+              <Shown value={content.custom.active} onChange={(active) => patch('custom', { active })} />
+              <Text label="Заголовок" value={content.custom.title} max={90} onChange={(title) => patch('custom', { title })} />
+              <Text label="Текст" area value={content.custom.text} max={400} onChange={(text) => patch('custom', { text })} />
+              <Text label="Текст кнопки" value={content.custom.button} max={40} onChange={(button) => patch('custom', { button })} />
+              <LinkTo value={content.custom.link} onChange={(link) => patch('custom', { link })} {...common} />
+              <Photo label="Своє фото" hint="Без фото тут повзунок «Ваш файл, готовий виріб»." value={content.custom.image} onChange={(image) => patch('custom', { image })} products={products} />
+            </>
+          )}
+
+          {section === 'delivery' && (
+            <>
+              <Shown value={content.delivery.active} onChange={(active) => patch('delivery', { active })} />
+              <Text label="Заголовок" value={content.delivery.title} max={60} onChange={(title) => patch('delivery', { title })} />
+              <Rows label="Рядки" value={content.delivery.rows} onChange={(rows) => patch('delivery', { rows })} />
+              <p className="se-hint">Це блок на головній. Окрема сторінка «Доставка» має свій текст і тут не змінюється.</p>
+            </>
+          )}
+
+          {section === 'hits' && (
+            <>
+              <Text label="Великий напис" value={content.hits.title} max={24} onChange={(title) => patch('hits', { title })} />
+              <Color label="Колір напису й кнопки" value={content.hits.color} onChange={(color) => patch('hits', { color })} swatches={LIGHTS} />
+              <Field label="Товари в банері" hint="Тут лише товари з позначкою «Хіт». Якщо нічого не обрати, сайт покаже чотири найновіші.">
+                <ProductsPick value={content.hits.products} max={6} onChange={(p) => patch('hits', { products: p })} products={products.filter((p) => p.is_trending)} hint="Не більше шести." />
+              </Field>
+            </>
+          )}
+
+          {section === 'order' && (
+            <>
+              <Text label="Заголовок" value={content.order.title} max={60} onChange={(title) => patch('order', { title })} />
+              <Text label="Текст" area value={content.order.text} max={200} onChange={(text) => patch('order', { text })} />
+              <Text label="Текст кнопки" value={content.order.button} max={40} onChange={(button) => patch('order', { button })} />
+              <Picture x={content.order} set={(v) => patch('order', v)} products={products} />
+              <Color label="Колір банера" value={content.order.color} onChange={(color) => patch('order', { color })} swatches={DARKS} image={content.order.kind === 'photo' ? content.order.image : ''} />
+              <Text label="Telegram, куди приходять запити" value={content.order.telegram} max={60} placeholder="ande_3d_manager" onChange={(telegram) => patch('order', { telegram })} />
+              <Rows label="Умови внизу сторінки" value={content.order.rows} onChange={(rows) => patch('order', { rows })} />
+            </>
+          )}
+
+          {section === 'snow' && <><SnowSetting /><p className="se-hint">Цей перемикач зберігається одразу.</p></>}
+
+          {section !== 'snow' && section !== 'strips' && (
+            <button type="button" className="dusk-btn se-reset" onClick={reset}><RotateCcw size={14} /><span>Повернути початковий вигляд</span></button>
+          )}
+          {dirty && <button type="button" className="dusk-btn dusk-btn--primary se-save2" disabled={state === 'saving'} onClick={save}><Save size={15} /><span>Зберегти на сайт</span></button>}
         </div>
+
+        <SitePreview page={page} content={content} covers={covers} focus={focus} slide={section === 'hero' ? hero?.id : null} />
+      </div>
+    </div>
+  );
+}
+
+function Shown({ value, onChange }) {
+  const on = value !== false;
+  return (
+    <label className="se-check"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /><span>Показувати на сайті</span></label>
+  );
+}
+
+/** Форма виробу або своє фото. */
+function Picture({ x, set, products }) {
+  // студійне фото на темному тлі показуємо цілим і беремо його колір, звичайне розтягуємо
+  const onPhoto = async (image) => {
+    set({ image });
+    const edge = await readEdge(image);
+    if (edge?.dark) set({ fit: 'object', color: edge.hex });
+    else if (edge) set({ fit: 'fill' });
+  };
+  return (
+    <>
+      <Field label="Картинка">
+        <Pick label="Картинка" value={x.kind || 'photo'} onChange={(kind) => set({ kind })} options={[['photo', 'Своє фото'], ['object', '3D-форма']]} />
+      </Field>
+      {x.kind === 'object' ? (
+        <label className="se-field">
+          <span className="se-label">Форма</span>
+          <select className="dusk-input" value={x.object} onChange={(e) => set({ object: e.target.value })}>
+            {Object.entries(OBJECTS).map(([id, o]) => <option key={id} value={id}>{o.name}</option>)}
+          </select>
+        </label>
+      ) : <Photo label="Фото" value={x.image} onChange={onPhoto} products={products} hint="Найкраще квадратне фото від 1000 пікселів." />}
+    </>
+  );
+}
+
+function SlideForm({ x, set, hero, products, categories }) {
+  const photo = !hero || x.kind === 'photo';
+  const onPhoto = async (image) => {
+    set({ image });
+    const edge = await readEdge(image);
+    if (edge?.dark) set({ fit: 'object', color: edge.hex });
+    else if (edge) set({ fit: 'fill' });
+  };
+  return (
+    <>
+      <Text label="Заголовок" value={x.title} max={70} onChange={(title) => set({ title })} />
+      <Text label="Текст" area value={x.text} max={200} onChange={(text) => set({ text })} />
+      <Text label="Текст кнопки" hint="Порожнє поле прибирає кнопку." value={x.button} max={40} onChange={(button) => set({ button })} />
+      <LinkTo key={x.id} value={x.link} onChange={(link) => set({ link })} products={products} categories={categories} />
+      {hero ? <Picture x={x} set={set} products={products} /> : <Photo label="Фото" value={x.image} onChange={onPhoto} products={products} />}
+      {photo && x.image && (
+        <Field label="Як показати фото">
+          <Pick label="Як показати фото" value={x.fit === 'object' ? 'object' : 'fill'} onChange={(fit) => set({ fit })} options={[['object', 'Фото цілком'], ['fill', 'На всю половину']]} />
+        </Field>
       )}
-
-      {/* Collection Covers Section */}
-      {editingIndex === null && categoryNames.length > 0 && (
-        <div className="dusk-panel" style={{ padding: isMobile ? '14px 16px' : '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
-              Фото колекцій (категорій)
-            </h3>
-            <p style={{ fontSize: 12.5, color: 'var(--color-muted)', margin: '4px 0 0' }}>
-              За замовчуванням береться фото першого товару з категорії. Можна обрати будь-яке фото з товарів колекції або завантажити власне.
-            </p>
-          </div>
-
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))',
-            gap: 10
-          }}>
-            {categoryNames.map((catName) => {
-              const catProducts = products.filter(p => !p.is_hidden && p.category === catName);
-              const autoImg = catProducts.find(p => p.image_url)?.image_url || '';
-              const customImg = collectionCovers[catName] || '';
-              const previewImg = customImg || autoImg;
-              const isUploadingThis = uploadingCollection === catName;
-
-              return (
-                <div
-                  key={catName}
-                  style={{
-                    background: 'var(--color-paper)',
-                    border: '1px solid var(--color-rule)',
-                    borderRadius: 12,
-                    padding: 10,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPickingCollection(catName);
-                        setCollectionPickerSearch('');
-                      }}
-                      title="Обрати фото з колекції"
-                      style={{
-                        width: 56,
-                        height: 44,
-                        borderRadius: 8,
-                        overflow: 'hidden',
-                        background: '#13151B',
-                        border: '1px solid var(--color-rule)',
-                        flexShrink: 0,
-                        padding: 0,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {previewImg ? (
-                        <img src={previewImg} alt={catName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      ) : (
-                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <ImageIcon size={16} style={{ color: 'var(--color-muted)' }} />
-                        </div>
-                      )}
-                    </button>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {catName}
-                      </div>
-                      <div style={{ fontSize: 11, color: customImg ? 'var(--color-accent)' : 'var(--color-muted)' }}>
-                        {customImg ? 'Обране фото' : `Авто (${catProducts.length} шт.)`}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                    {catProducts.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPickingCollection(catName);
-                          setCollectionPickerSearch('');
-                        }}
-                        className="dusk-btn"
-                        style={{ height: 32, fontSize: 12, padding: '0 10px' }}
-                        title="Обрати фото з товарів цієї колекції"
-                      >
-                        <ImageIcon size={13} />
-                        <span>Обрати</span>
-                      </button>
-                    )}
-                    <label className="dusk-btn" style={{ cursor: 'pointer', height: 32, fontSize: 12, padding: '0 10px' }} title="Завантажити своє фото з пристрою">
-                      {isUploadingThis ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                      <span>{isUploadingThis ? '...' : 'Фото'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleCollectionPhotoUpload(catName, e)}
-                        style={{ display: 'none' }}
-                      />
-                    </label>
-                    {customImg && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = { ...collectionCovers };
-                          delete next[catName];
-                          persistCollectionCovers(next);
-                        }}
-                        className="dusk-btn"
-                        title="Скинути на авто"
-                        style={{ height: 32, padding: '0 8px', color: 'var(--color-danger)' }}
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <Color label="Колір банера" value={x.color} onChange={(color) => set({ color })} swatches={DARKS} image={photo ? x.image : ''} hint="Колір тексту сайт підбере сам." />
+      {hero && x.kind === 'object' && (
+        <label className="se-check"><input type="checkbox" checked={Boolean(x.spools)} onChange={(e) => set({ spools: e.target.checked })} /><span>Покупець може міняти колір пластику</span></label>
       )}
+      {hero
+        ? <Text label="Коротка назва внизу банера" value={x.tab} max={18} onChange={(tab) => set({ tab })} />
+        : (
+          <Field label="Місце на головній">
+            <Pick label="Місце на головній" value={x.place} onChange={(place) => set({ place })} options={PLACES} />
+          </Field>
+        )}
+    </>
+  );
+}
 
-      {/* Collection Photo Picker Modal */}
-      {pickingCollection && (() => {
-        const catProducts = products.filter(p => !p.is_hidden && p.category === pickingCollection);
-        const currentCover = collectionCovers[pickingCollection] || '';
-        const q = collectionPickerSearch.trim().toLowerCase();
-
-        // Collect all unique product photos from this collection
-        const photoOptions = [];
-        const seenUrls = new Set();
-        for (const p of catProducts) {
-          const title = String(p.title || p.name || '').trim();
-          if (q && !title.toLowerCase().includes(q)) continue;
-
-          const urls = [];
-          if (p.image_url) urls.push(p.image_url);
-          if (Array.isArray(p.images)) {
-            for (const img of p.images) {
-              const u = typeof img === 'string' ? img : img?.url;
-              if (u) urls.push(u);
-            }
-          }
-
-          urls.forEach((url, idx) => {
-            if (!url || seenUrls.has(url)) return;
-            seenUrls.add(url);
-            photoOptions.push({
-              url,
-              title: urls.length > 1 && idx > 0 ? `${title} (${idx + 1})` : title,
-              productId: p.id
-            });
-          });
-        }
-
+/** Список банерів: порядок, приховати, копія, видалити. Обраний розгортається. */
+function Items({ items, current, onCurrent, onChange, make, addLabel, nameOf, children, keepOne }) {
+  const shown = items.filter((x) => x.active !== false).length;
+  const update = (id, v) => onChange((all) => all.map((x) => (x.id === id ? { ...x, ...v } : x)));
+  const move = (i, d) => { const n = [...items]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); onChange(n); };
+  const add = (x) => { onChange([...items, x]); onCurrent(x.id); };
+  return (
+    <div className="se-items">
+      {items.map((x, i) => {
+        const on = x.active !== false;
+        const last = keepOne && on && shown === 1;
+        const thumb = x.kind === 'object' ? OBJECTS[x.object]?.still : x.image;
         return (
-          <div
-            onClick={() => setPickingCollection(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 1000,
-              background: 'rgba(6, 8, 14, 0.72)',
-              backdropFilter: 'blur(6px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: isMobile ? 12 : 24
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="dusk-panel"
-              style={{
-                width: '100%',
-                maxWidth: 780,
-                maxHeight: '85vh',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                padding: isMobile ? 14 : 20,
-                gap: 12
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
-                    Головне фото колекції «{pickingCollection}»
-                  </h3>
-                  <p style={{ fontSize: 12, color: 'var(--color-muted)', margin: '3px 0 0' }}>
-                    Натисніть на будь-яке фото товару, щоб зробити його обкладинкою цієї колекції
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPickingCollection(null)}
-                  className="dusk-btn"
-                  style={{ height: 32, padding: '0 8px' }}
-                >
-                  <X size={15} />
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
-                  <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-muted)' }} />
-                  <input
-                    type="text"
-                    value={collectionPickerSearch}
-                    onChange={(e) => setCollectionPickerSearch(e.target.value)}
-                    placeholder="Пошук товару в колекції..."
-                    className="dusk-input"
-                    style={{ width: '100%', height: 34, paddingLeft: 32, fontSize: 12.5 }}
-                  />
-                </div>
-                {currentCover && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const next = { ...collectionCovers };
-                      delete next[pickingCollection];
-                      await persistCollectionCovers(next);
-                      setPickingCollection(null);
-                    }}
-                    className="dusk-btn"
-                    style={{ height: 34, fontSize: 12, color: 'var(--color-danger)' }}
-                  >
-                    Скинути на авто
-                  </button>
-                )}
-              </div>
-
-              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 4 }}>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
-                  gap: 10,
-                  alignItems: 'start'
-                }}>
-                  {photoOptions.length === 0 ? (
-                    <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '32px 12px', color: 'var(--color-muted)', fontSize: 13 }}>
-                      Не знайдено фото за цим запитом
-                    </div>
-                  ) : (
-                    photoOptions.map((opt) => {
-                      const isSelected = currentCover === opt.url;
-                      return (
-                        <button
-                          key={opt.url}
-                          type="button"
-                          onClick={async () => {
-                            await persistCollectionCovers({ ...collectionCovers, [pickingCollection]: opt.url });
-                            setPickingCollection(null);
-                          }}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 6,
-                            padding: 6,
-                            borderRadius: 12,
-                            background: isSelected ? 'rgba(147, 162, 250, 0.14)' : 'var(--color-paper)',
-                            border: isSelected ? '2px solid var(--color-accent)' : '1px solid var(--color-rule)',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            position: 'relative',
-                            width: '100%'
-                          }}
-                        >
-                          <div style={{
-                            width: '100%',
-                            height: isMobile ? 130 : 155,
-                            borderRadius: 8,
-                            overflow: 'hidden',
-                            background: '#13151B',
-                            flexShrink: 0
-                          }}>
-                            <img
-                              src={opt.url}
-                              alt={opt.title}
-                              loading="lazy"
-                              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                            />
-                          </div>
-                          {isSelected && (
-                            <span style={{
-                              position: 'absolute',
-                              top: 10,
-                              right: 10,
-                              background: 'var(--color-accent)',
-                              color: '#0b0d14',
-                              fontSize: 10,
-                              fontWeight: 700,
-                              padding: '2px 7px',
-                              borderRadius: 999
-                            }}>
-                              Головне
-                            </span>
-                          )}
-                          <div style={{
-                            fontSize: 11.5,
-                            fontWeight: 600,
-                            color: 'var(--color-ink)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            width: '100%',
-                            padding: '0 2px',
-                            flexShrink: 0
-                          }}>
-                            {opt.title || 'Без назви'}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
+          <div key={x.id} className={`se-item ${x.id === current ? 'is-open' : ''} ${on ? '' : 'is-off'}`}>
+            <div className="se-item__top">
+              <button type="button" className="se-item__name" aria-expanded={x.id === current} onClick={() => onCurrent(x.id)}>
+                <span className="se-item__pic" style={{ background: x.color }}>{thumb && <img src={thumb} alt="" style={x.kind === 'object' ? { mixBlendMode: 'hard-light' } : undefined} />}</span>
+                <span>{nameOf(x) || 'Без назви'}{!on && <em>Прихований</em>}</span>
+              </button>
+              <div className="se-item__btns">
+                <button type="button" className="dusk-btn" aria-label="Вище" title="Вище" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={14} /></button>
+                <button type="button" className="dusk-btn" aria-label="Нижче" title="Нижче" disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
+                <button type="button" className="dusk-btn" aria-label={on ? 'Приховати' : 'Показати'} title={last ? 'Останній видимий банер приховати не можна' : on ? 'Приховати' : 'Показати'} disabled={last} onClick={() => update(x.id, { active: !on })}>{on ? <Eye size={14} /> : <EyeOff size={14} />}</button>
+                <button type="button" className="dusk-btn" aria-label="Зробити копію" title="Зробити копію" onClick={() => add({ ...x, id: newId('c') })}><Copy size={14} /></button>
+                <button type="button" className="dusk-btn se-danger" aria-label="Видалити" title={last ? 'Останній видимий банер видалити не можна' : 'Видалити'} disabled={last} onClick={() => { if (confirm(`Видалити банер «${nameOf(x)}»?`)) onChange(items.filter((y) => y.id !== x.id)); }}><Trash2 size={14} /></button>
               </div>
             </div>
+            {x.id === current && <div className="se-item__form">{children(x, (v) => update(x.id, v))}</div>}
           </div>
         );
-      })()}
+      })}
+      <button type="button" className="dusk-btn dusk-btn--primary se-inline" onClick={() => add(make())}><Plus size={15} /><span>{addLabel}</span></button>
     </div>
+  );
+}
+
+function TilesForm({ content, patch, covers, setCovers, cats, products, categories }) {
+  const { tiles, keyTile } = content;
+  const [open, setOpen] = useState('');
+  const at = (n) => { const i = tiles.order.indexOf(n); return i < 0 ? 1000 : i; };
+  const list = cats.map((c, i) => ({ ...c, i })).sort((a, b) => at(a.name) - at(b.name) || a.i - b.i);
+  const visible = list.filter((c) => !tiles.hidden.includes(c.name));
+  const move = (i, d) => { const n = list.map((c) => c.name); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); patch('tiles', { order: n }); };
+  const setKey = (v) => patch('keyTile', v);
+  const setCover = (name, url) => setCovers((m) => { const n = { ...m }; if (url) n[name] = url; else delete n[name]; return n; });
+  return (
+    <>
+      <p className="se-hint">Перша категорія велика. На головній поміщаються перші одинадцять.</p>
+      <div className="se-items">
+        {list.map((c, i) => {
+          const off = tiles.hidden.includes(c.name);
+          const color = tiles.colors[c.name] || TILE_ACCENTS[Math.max(0, visible.findIndex((v) => v.name === c.name)) % TILE_ACCENTS.length];
+          return (
+            <div key={c.name} className={`se-item ${open === c.name ? 'is-open' : ''} ${off ? 'is-off' : ''}`}>
+              <div className="se-item__top">
+                <button type="button" className="se-item__name" aria-expanded={open === c.name} onClick={() => setOpen(open === c.name ? '' : c.name)}>
+                  <span className="se-item__pic" style={{ background: '#12141e' }}>{(covers[c.name] || c.auto) && <img src={covers[c.name] || c.auto} alt="" />}</span>
+                  <span>{tiles.titles[c.name] || c.name}{off && <em>Прихована</em>}</span>
+                </button>
+                <div className="se-item__btns">
+                  <button type="button" className="dusk-btn" aria-label="Вище" title="Вище" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={14} /></button>
+                  <button type="button" className="dusk-btn" aria-label="Нижче" title="Нижче" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></button>
+                  <button type="button" className="dusk-btn" aria-label={off ? 'Показати' : 'Приховати'} title={off ? 'Показати' : 'Приховати'} disabled={!off && visible.length === 1} onClick={() => patch('tiles', { hidden: off ? tiles.hidden.filter((n) => n !== c.name) : [...tiles.hidden, c.name] })}>{off ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                </div>
+              </div>
+              {open === c.name && (
+                <div className="se-item__form">
+                  <Text label="Назва на плитці" placeholder={c.name} value={tiles.titles[c.name]} max={40} onChange={(v) => patch('tiles', { titles: { ...tiles.titles, [c.name]: v } })} hint="Сама категорія в каталозі не перейменується." />
+                  <Color label="Колір назви" value={color} onChange={(v) => patch('tiles', { colors: { ...tiles.colors, [c.name]: v } })} swatches={LIGHTS} />
+                  <Photo label="Фото" value={covers[c.name] || ''} auto={c.auto} only={c.name} onChange={(url) => setCover(c.name, url)} products={products} />
+                  <label className="se-field">
+                    <span className="se-label">Що видно на фото</span>
+                    <input type="range" min="0" max="100" value={tiles.focus[c.name] ?? 70} onChange={(e) => patch('tiles', { focus: { ...tiles.focus, [c.name]: Number(e.target.value) } })} />
+                    <span className="se-hint">Ліворуч верх фото, праворуч низ. Працює для звичайних фото; студійні показуються цілими.</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <h3 className="se-h">Широка плитка</h3>
+      <Shown value={keyTile.active} onChange={(active) => setKey({ active })} />
+      <Text label="Назва" value={keyTile.title} max={40} onChange={(title) => setKey({ title })} />
+      <Text label="Підпис" value={keyTile.note} max={60} onChange={(note) => setKey({ note })} />
+      <Color label="Колір назви" value={keyTile.color} onChange={(color) => setKey({ color })} swatches={LIGHTS} />
+      <Photo label="Фото" value={keyTile.image} onChange={(image) => setKey({ image })} products={products} />
+      <LinkTo value={keyTile.link} onChange={(link) => setKey({ link })} products={products} categories={categories} />
+    </>
+  );
+}
+
+function Styles() {
+  return (
+    <style>{`
+.se{display:flex;flex-direction:column;gap:14px;container-type:inline-size;font-size:14px;color:var(--color-ink)}
+.se .se-bar{padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.se-bar h2{font-size:18px;font-weight:700;margin:0}.se-bar p{margin:4px 0 0;font-size:13px;color:var(--color-muted)}
+.se-bar__btns{display:flex;flex-wrap:wrap;gap:8px}
+.se-nav{display:flex;flex-wrap:wrap;gap:10px 28px}
+.se-nav>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.se-nav span{font-size:13px;color:var(--color-muted);margin-right:4px}
+.se-nav button{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--color-rule);background:transparent;color:var(--color-ink-2);font:inherit;font-weight:500;cursor:pointer}
+.se-nav button.is-on{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-accent-ink);font-weight:700}
+.se-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.se-form{padding:18px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.se-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.se-label{font-size:13px;font-weight:600;color:var(--color-ink-2)}.se-hint{font-size:13px;line-height:1.45;color:var(--color-muted);margin:0}
+.se .dusk-input{width:100%;font-size:14px}.se textarea.dusk-input{height:auto;min-height:64px;padding-top:9px;padding-bottom:9px;resize:vertical;line-height:1.45}
+.se-inline{align-self:flex-start}.se-h{font-size:16px;font-weight:700;margin:8px 0 0;padding-top:18px;border-top:1px solid var(--color-rule)}
+.se-pick{display:inline-flex;flex-wrap:wrap;align-self:flex-start}
+.se-check{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:500}.se-check input{width:18px;height:18px;accent-color:var(--color-accent)}
+.se-colors{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.se-colors>button:not(.dusk-btn){width:32px;height:32px;border-radius:50%;border:1px solid var(--color-rule);padding:0;cursor:pointer}
+.se-colors>button[aria-pressed=true]{box-shadow:0 0 0 2px var(--color-paper-2),0 0 0 4px var(--color-accent)}
+.se-color-own{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px}.se-color-own input{width:36px;height:32px;padding:0;border:0;background:none;cursor:pointer}
+.se-photo{display:flex;gap:12px;align-items:center}
+.se-photo__pic{flex:none;width:96px;height:96px;border-radius:12px;overflow:hidden;background:#12141e;color:#8b90a0;display:grid;place-items:center}.se-photo__pic img{width:100%;height:100%;object-fit:cover}
+.se-photo__btns{display:flex;flex-wrap:wrap;gap:8px}.se-photo__btns label{position:relative;cursor:pointer}
+.se-file{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.se-photo__btns label:focus-within{outline:2px solid var(--color-focus);outline-offset:2px}
+.se-items{display:flex;flex-direction:column;gap:8px}
+.se-item{border:1px solid var(--color-rule);border-radius:14px;min-width:0}.se-item.is-open{border-color:var(--color-accent)}
+.se-item.is-off .se-item__pic{opacity:.45}
+.se-item__top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px}
+.se-item__name{flex:1 1 180px;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer;padding:2px}
+.se-item__name>span:last-child{min-width:0;overflow-wrap:anywhere}.se-item__name em{display:block;font-style:normal;font-weight:500;font-size:13px;color:var(--color-muted)}
+.se-item__pic{flex:none;isolation:isolate;width:52px;height:44px;border-radius:9px;overflow:hidden}.se-item__pic img{width:100%;height:100%;object-fit:cover;display:block}
+.se-item__btns{display:flex;gap:4px}.se-item__btns .dusk-btn,.se-row__btns .dusk-btn{width:34px;height:34px;min-height:34px;padding:0;justify-content:center}
+.se-item__form{padding:14px 12px 16px;border-top:1px solid var(--color-rule);display:flex;flex-direction:column;gap:18px}
+.se-danger{color:var(--color-danger)!important}
+.se-row{display:flex;gap:8px}.se-row>div:first-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.se-row__btns{display:flex;flex-direction:column;gap:4px}
+.se-products{display:flex;flex-direction:column;gap:8px}
+.se-products__list{max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;border:1px solid var(--color-rule);border-radius:12px;padding:6px}
+.se-products__list label{display:flex;align-items:center;gap:10px;padding:5px;border-radius:8px;cursor:pointer}.se-products__list label:hover{background:var(--color-paper-3)}
+.se-products__list img,.se-noimg{width:36px;height:36px;border-radius:8px;object-fit:cover;flex:none;background:#12141e}
+.se-products__list input{flex:none;width:17px;height:17px;accent-color:var(--color-accent)}
+.se-reset{align-self:flex-start}
+.se-preview{padding:12px;min-width:0}.se-preview__top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;padding:0 4px}
+.se-preview__top .dusk-segmented__item{display:inline-flex;align-items:center;gap:6px}
+.se-preview__box{position:relative;overflow:hidden;border-radius:12px;background:var(--color-paper)}
+.se-preview__box iframe{position:absolute;top:0;border:0;transform-origin:0 0;background:#f2f4f1}
+.se-modal{position:fixed;inset:0;z-index:12000;background:rgb(8 9 14/.7);display:grid;place-items:center;padding:20px}
+.se-modal__box{width:min(860px,100%);max-height:86vh;padding:16px;display:flex;flex-direction:column;gap:12px}
+.se-modal__top{display:flex;gap:8px}.se-modal__grid{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.se-modal__grid button{border:1px solid var(--color-rule);border-radius:12px;padding:6px;background:none;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0}
+.se-modal__grid button:hover{border-color:var(--color-accent)}
+.se-modal__grid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}.se-modal__grid span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-save2{align-self:stretch;justify-content:center}
+@container (min-width:900px){.se-grid{grid-template-columns:minmax(360px,440px) minmax(0,1fr)}.se-form{height:max(520px,calc(100dvh - 290px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.se-form>*{flex:none}.se-save2{display:none!important}}
+@container (max-width:899px){.se-grid>.se-preview{order:-1}}
+`}</style>
   );
 }
