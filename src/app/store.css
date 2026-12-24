@@ -46,8 +46,8 @@
 /* Перший екран */
 .a3-hero{position:relative;isolation:isolate;overflow:hidden;height:720px;transition:background-color .8s cubic-bezier(.2,.8,.2,1),color .5s}
 .a3-hero__obj{position:absolute;right:max(0px,calc(50% - 720px));top:34px;width:680px;height:680px;touch-action:pan-y;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 80%,transparent),linear-gradient(#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 80%,transparent),linear-gradient(#000 86%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
-canvas.a3-hero__obj{cursor:grab;transition:opacity .45s}canvas.a3-hero__obj:active{cursor:grabbing}
-.a3-hero__photo{position:absolute;right:0;top:0;height:100%;width:62%;object-fit:cover;object-position:50% 42%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 38%);mask-image:linear-gradient(90deg,transparent,#000 38%);transition:opacity .8s}
+canvas.a3-hero__obj{cursor:grab}canvas.a3-hero__obj:active{cursor:grabbing}
+.a3-hero__photo{position:absolute;right:0;top:0;height:100%;width:62%;object-fit:cover;object-position:50% 42%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 38%);mask-image:linear-gradient(90deg,transparent,#000 38%);}
 .a3-hero__in{position:absolute;inset:0;pointer-events:none}
 .a3-hero__in>*{position:relative;height:100%}
 .a3-hero__txt{position:absolute;left:40px;top:122px;max-width:640px;pointer-events:auto}
@@ -148,8 +148,10 @@ canvas.a3-hero__obj{cursor:grab;transition:opacity .45s}canvas.a3-hero__obj:acti
 
 /* Банери з адмінки */
 .a3-hero h1.is-long{font-size:92px}
-.a3-hero h1+.a3-btn{margin-top:24px}
-.a3-hero__cut{object-fit:contain;transition:opacity .8s}
+.a3-hero h1+.a3-btn,.a3-hero h1+.a3-hero__cta{margin-top:24px}
+.a3-hero__cta .a3-btn{transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .7s,color .7s}
+.a3-hero__cut{object-fit:contain}
+.a3-hero .a3-r{transition:none}
 .a3-hero__tabs{min-width:0;overflow-x:auto;scrollbar-width:none}.a3-hero__tabs::-webkit-scrollbar{display:none}.a3-hero__tabs button{white-space:nowrap;flex:none}
 .a3 .a3-hits h1.is-long{font-size:130px}
 .a3-corder__photo{object-fit:contain}

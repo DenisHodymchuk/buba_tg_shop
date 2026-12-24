@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { SnowSetting } from '@/components/FestiveDecor';
 import SitePreview from '@/components/SitePreview';
 import { Color, Field, LinkTo, Photo, Pick, ProductsPick, Rows, Text, readEdge } from '@/components/SiteEditorFields';
+import { renameCategory, renameInContent, renameInCovers } from '@/lib/renameCategory';
 import { CONTENT_KEY, COVERS_KEY, DEFAULT_CONTENT, OBJECTS, SPOOLS, TILE_ACCENTS, mergeContent } from '@/lib/siteContent';
 
 const SECTIONS = [
@@ -22,7 +23,7 @@ let kept = null;
 
 const newId = (p) => `${p}-${Date.now().toString(36)}`;
 
-export default function BannersAdmin({ products = [], categories = [] }) {
+export default function BannersAdmin({ products = [], categories = [], onCategoryRenamed }) {
   const [content, setContent] = useState(() => kept?.content || mergeContent(null));
   const [covers, setCovers] = useState(() => kept?.covers || {});
   const [saved, setSaved] = useState(() => kept?.saved || '');
@@ -30,6 +31,7 @@ export default function BannersAdmin({ products = [], categories = [] }) {
   const [justSaved, setJustSaved] = useState(false);
   const [section, setSection] = useState('hero');
   const [heroId, setHeroId] = useState('');
+  const [renames, setRenames] = useState(0);
   const [stripId, setStripId] = useState('');
 
   useEffect(() => {
@@ -86,6 +88,17 @@ export default function BannersAdmin({ products = [], categories = [] }) {
   };
 
   const patch = (key, v) => setContent((c) => ({ ...c, [key]: typeof v === 'function' ? v(c[key]) : Array.isArray(c[key]) ? v : { ...c[key], ...v } }));
+  // назва категорії змінюється одразу всюди, а незбережені правки банерів лишаються незбереженими
+  const rename = async (from, name) => {
+    const to = await renameCategory(from, name);
+    if (to === from) return;
+    setContent((c) => renameInContent(c, from, to));
+    setCovers((m) => renameInCovers(m, from, to));
+    setSaved((s) => { const [c, m] = JSON.parse(s); return JSON.stringify([renameInContent(c, from, to), renameInCovers(m, from, to)]); });
+    setRenames((n) => n + 1); // перегляд заново читає товари
+    onCategoryRenamed?.(from, to);
+  };
+
   const reset = () => {
     if (!confirm('Повернути цей розділ до початкового вигляду? На сайті це з’явиться після збереження.')) return;
     setContent((c) => ({ ...c, [section]: DEFAULT_CONTENT[section], ...(section === 'tiles' ? { keyTile: DEFAULT_CONTENT.keyTile } : null) }));
@@ -158,7 +171,7 @@ export default function BannersAdmin({ products = [], categories = [] }) {
             </Items>
           )}
 
-          {section === 'tiles' && <TilesForm content={content} patch={patch} covers={covers} setCovers={setCovers} cats={cats} {...common} />}
+          {section === 'tiles' && <TilesForm content={content} patch={patch} covers={covers} setCovers={setCovers} cats={cats} onRename={rename} {...common} />}
 
           {section === 'strips' && (
             <>
@@ -239,7 +252,7 @@ export default function BannersAdmin({ products = [], categories = [] }) {
           {dirty && <button type="button" className="dusk-btn dusk-btn--primary se-save2" disabled={state === 'saving'} onClick={save}><Save size={15} /><span>Зберегти на сайт</span></button>}
         </div>
 
-        <SitePreview page={page} content={content} covers={covers} focus={focus} slide={section === 'hero' ? hero?.id : null} />
+        <SitePreview key={renames} page={page} content={content} covers={covers} focus={focus} slide={section === 'hero' ? hero?.id : null} />
       </div>
     </div>
   );
@@ -349,7 +362,37 @@ function Items({ items, current, onCurrent, onChange, make, addLabel, nameOf, ch
   );
 }
 
-function TilesForm({ content, patch, covers, setCovers, cats, products, categories }) {
+/** Назва колекції: на відміну від решти полів, змінюється одразу. */
+function CategoryName({ name, count, onRename }) {
+  const [value, setValue] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const next = value.trim();
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!next || next === name || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onRename(next);
+    } catch (err) {
+      setError(`Не перейменовано: ${err.message}.`);
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="se-field" onSubmit={submit}>
+      <label className="se-label" htmlFor="se-cat-name">Назва колекції</label>
+      <div className="se-rename">
+        <input id="se-cat-name" className="dusk-input" maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} />
+        <button type="submit" className="dusk-btn" disabled={!next || next === name || busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}<span>Перейменувати</span></button>
+      </div>
+      <span className={error ? 'se-error' : 'se-hint'} role={error ? 'alert' : undefined}>{error || `Зміниться одразу на всьому сайті й у товарах (${count}).`}</span>
+    </form>
+  );
+}
+
+function TilesForm({ content, patch, covers, setCovers, cats, onRename, products, categories }) {
   const { tiles, keyTile } = content;
   const [open, setOpen] = useState('');
   const at = (n) => { const i = tiles.order.indexOf(n); return i < 0 ? 1000 : i; };
@@ -380,7 +423,8 @@ function TilesForm({ content, patch, covers, setCovers, cats, products, categori
               </div>
               {open === c.name && (
                 <div className="se-item__form">
-                  <Text label="Назва на плитці" placeholder={c.name} value={tiles.titles[c.name]} max={40} onChange={(v) => patch('tiles', { titles: { ...tiles.titles, [c.name]: v } })} hint="Сама категорія в каталозі не перейменується." />
+                  <CategoryName name={c.name} count={c.count} onRename={async (v) => { await onRename(c.name, v); setOpen(v.replace(/\s+/g, ' ')); }} />
+                  {tiles.titles[c.name] && <Text label="Окремий підпис на головній" value={tiles.titles[c.name]} max={40} onChange={(v) => patch('tiles', { titles: { ...tiles.titles, [c.name]: v } })} hint="Очистьте поле, щоб показувалася назва колекції." />}
                   <Color label="Колір назви" value={color} onChange={(v) => patch('tiles', { colors: { ...tiles.colors, [c.name]: v } })} swatches={LIGHTS} />
                   <Photo label="Фото" value={covers[c.name] || ''} auto={c.auto} only={c.name} onChange={(url) => setCover(c.name, url)} products={products} />
                   <label className="se-field">
@@ -449,6 +493,7 @@ function Styles() {
 .se-products__list label{display:flex;align-items:center;gap:10px;padding:5px;border-radius:8px;cursor:pointer}.se-products__list label:hover{background:var(--color-paper-3)}
 .se-products__list img,.se-noimg{width:36px;height:36px;border-radius:8px;object-fit:cover;flex:none;background:#12141e}
 .se-products__list input{flex:none;width:17px;height:17px;accent-color:var(--color-accent)}
+.se-rename{display:flex;gap:8px}.se-rename .dusk-input{flex:1;min-width:0}.se-rename .dusk-btn{flex:none}.se-error{font-size:13px;font-weight:600;color:var(--color-danger)}
 .se-reset{align-self:flex-start}
 .se-preview{padding:12px;min-width:0}.se-preview__top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;padding:0 4px}
 .se-preview__top .dusk-segmented__item{display:inline-flex;align-items:center;gap:6px}

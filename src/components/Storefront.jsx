@@ -114,6 +114,8 @@ export default function Storefront({
       if (data) {
         const visible = data.filter(p => !p.is_hidden);
         setProducts(visible);
+        // старе посилання на перейменовану категорію показує весь каталог, а не порожню сторінку
+        setActiveCategory(prev => (prev === 'Всі' || visible.some(p => p.category === prev) ? prev : 'Всі'));
         onProductsLoaded?.(visible);
       }
       setLoading(false);

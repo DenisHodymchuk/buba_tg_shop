@@ -5,6 +5,7 @@ import Header from '@/components/Header';
 import { supabase } from '@/lib/supabase';
 import CartDrawer from '@/components/CartDrawer';
 import ProductDialog from '@/components/ProductDialog';
+import SmoothScroll from '@/components/SmoothScroll';
 import Checkout from '@/components/Checkout';
 import OrderHistory from '@/components/OrderHistory';
 import Reviews from '@/components/Reviews';
@@ -301,6 +302,7 @@ export default function StoreShell({ children, overHero = false, tone = DEFAULT_
         )}
       </AnimatePresence>
 
+      <SmoothScroll />
       <FestiveSnowfall enabled={snow.enabled} />
       <StoreFooter />
     </div>

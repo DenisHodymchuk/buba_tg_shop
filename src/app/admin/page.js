@@ -28,6 +28,7 @@ import StudioStyleModal from '@/components/StudioStyleModal';
 import BulkPriceModal from '@/components/BulkPriceModal';
 import BambuCloudPanel from '@/components/BambuCloudPanel';
 import { parseProductSizes, embedProductSizes, normalizeSizes } from '@/lib/productSizes';
+import { renameCategory } from '@/lib/renameCategory';
 
 
 const scrollbarHide = `
@@ -1135,6 +1136,23 @@ export default function AdminPanel() {
       showToast('Категорію додано успішно!', 'success');
     } catch (err) {
       alert('Помилка додавання категорії: ' + err.message);
+    }
+  }
+
+  function applyCategoryRename(from, to) {
+    setProducts(prev => prev.map(p => (p.category === from ? { ...p, category: to } : p)));
+    setDbCategories(prev => prev.map(c => (c.name === from ? { ...c, name: to } : c)));
+    setActiveCategory(prev => (prev === from ? to : prev));
+    showToast(`Тепер це «${to}»`, 'success');
+  }
+
+  async function handleRenameCategory(name) {
+    const next = prompt('Нова назва категорії. Зміниться в усіх товарах і на сайті.', name);
+    if (next === null || next.trim() === name) return;
+    try {
+      applyCategoryRename(name, await renameCategory(name, next));
+    } catch (err) {
+      alert('Не перейменовано: ' + err.message);
     }
   }
 
@@ -3147,6 +3165,15 @@ export default function AdminPanel() {
                             </div>
                           </div>
                           
+                          <button
+                            type="button"
+                            onClick={() => handleRenameCategory(cat.name)}
+                            className="dusk-btn dusk-btn--sm"
+                            style={{ marginLeft: 'auto', marginRight: 8 }}
+                          >
+                            <Edit3 size={14} />
+                            <span>Перейменувати</span>
+                          </button>
                           <button 
                             type="button"
                             onClick={() => handleDeleteCategory(cat.id, cat.name)}
@@ -3164,7 +3191,7 @@ export default function AdminPanel() {
               </div>
             </div>
           ) : activeTab === 'banners' ? (
-            <BannersAdmin products={products} categories={categories} isMobile={isMobile} />
+            <BannersAdmin products={products} categories={categories} onCategoryRenamed={applyCategoryRename} />
           ) : activeTab === 'links_editor' ? (
             <BioLinksEditor />
           ) : null}
