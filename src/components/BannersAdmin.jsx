@@ -312,7 +312,7 @@ function SlideForm({ x, set, hero, products, categories }) {
         </Field>
       )}
       <Color label="Колір банера" value={x.color} onChange={(color) => set({ color })} swatches={DARKS} image={photo ? x.image : ''} hint="Колір тексту сайт підбере сам." />
-      {hero && x.kind === 'object' && (
+      {hero && x.kind === 'object' && !OBJECTS[x.object]?.lamp && (
         <label className="se-check"><input type="checkbox" checked={Boolean(x.spools)} onChange={(e) => set({ spools: e.target.checked })} /><span>Покупець може міняти колір пластику</span></label>
       )}
       {hero
@@ -342,7 +342,7 @@ function Items({ items, current, onCurrent, onChange, make, addLabel, nameOf, ch
           <div key={x.id} className={`se-item ${x.id === current ? 'is-open' : ''} ${on ? '' : 'is-off'}`}>
             <div className="se-item__top">
               <button type="button" className="se-item__name" aria-expanded={x.id === current} onClick={() => onCurrent(x.id)}>
-                <span className="se-item__pic" style={{ background: x.color }}>{thumb && <img src={thumb} alt="" style={x.kind === 'object' ? { mixBlendMode: 'hard-light' } : undefined} />}</span>
+                <span className="se-item__pic" style={{ background: x.color }}>{thumb && <img src={thumb} alt="" style={x.kind === 'object' && !OBJECTS[x.object]?.color ? { mixBlendMode: 'hard-light' } : undefined} />}</span>
                 <span>{nameOf(x) || 'Без назви'}{!on && <em>Прихований</em>}</span>
               </button>
               <div className="se-item__btns">

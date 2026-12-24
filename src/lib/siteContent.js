@@ -14,10 +14,11 @@ export const SPOOLS = [
   ['Графіт', '#40474c', '#f1f4f2']
 ];
 
-// 3D-форми, які малює сам сайт. sheet є лише в тих, що крутяться.
+// 3D-форми, які малює сам сайт. sheet є в тих, що крутяться; color: форма має власні кольори, а не колір тла.
 export const OBJECTS = {
   vase: { name: 'Ваза (крутиться)', still: '/images/store/vase.webp', sheet: '/images/store/vase-spin.webp' },
   tree: { name: 'Ялинка (крутиться)', still: '/images/store/tree.webp', sheet: '/images/store/tree-spin.webp' },
+  lamp: { name: 'Лампа (крутиться, вмикається світло)', still: '/images/store/lamp.webp', lamp: true, color: true },
   bear: { name: 'Ведмедик', still: '/images/store/bear.webp' },
   ball: { name: 'Куля', still: '/images/store/ball.webp' },
   org: { name: 'Органайзер', still: '/images/store/org.webp' },

@@ -146,6 +146,10 @@ canvas.a3-hero__obj{cursor:grab}canvas.a3-hero__obj:active{cursor:grabbing}
 .a3-tile.is-photo img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;-webkit-mask-image:none;mask-image:none}
 .a3-tile.is-photo .a3-tile__head{margin:0;padding-bottom:56px;background:linear-gradient(rgb(10 12 16/.86),rgb(10 12 16/.66) 55%,transparent)}
 
+/* Лампа в банері */
+.a3-hero__glow{pointer-events:none}.a3-hero__glow span{position:absolute;inset:0;transition:opacity .6s;background:radial-gradient(closest-side at 50% 40%,rgb(255 214 140/.26),rgb(255 190 110/.1) 52%,transparent)}
+.a3-light{min-height:48px;padding:0 22px;font-size:16px;white-space:nowrap}
+
 /* Банери з адмінки */
 .a3-hero h1.is-long{font-size:92px}
 .a3-hero h1+.a3-btn,.a3-hero h1+.a3-hero__cta{margin-top:24px}

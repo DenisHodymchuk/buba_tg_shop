@@ -57,7 +57,7 @@ export default function OrderPage({ initial }) {
       <section className="a3-hero a3-corder" data-site="order" style={{ backgroundColor: ground, color: ink }}>
         {data.kind === 'photo' && data.image
           ? <img className="a3-corder__pic a3-corder__photo" src={data.image} alt="" />
-          : <img className="a3-r a3-corder__pic" src={(OBJECTS[data.object] || OBJECTS.gear).still} alt="" />}
+          : <img className={`${OBJECTS[data.object]?.color ? '' : 'a3-r'} a3-corder__pic`} src={(OBJECTS[data.object] || OBJECTS.gear).still} alt="" />}
         <div className="a3-hero__in">
           <div className="a3-wrap">
             <div className="a3-hero__txt">

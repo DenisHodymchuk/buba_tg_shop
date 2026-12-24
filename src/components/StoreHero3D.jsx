@@ -1,46 +1,26 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Lightbulb, LightbulbOff } from 'lucide-react';
+import LampSpinner, { LAMP_SHEETS } from '@/components/LampSpinner';
 import SiteLink from '@/components/SiteLink';
+import { SIZE, LAYER, isReady, preload, preloaded, reducedMotion } from '@/lib/heroLayers';
 import { DEFAULT_CONTENT, OBJECTS, SPOOLS, colorOr, inkFor } from '@/lib/siteContent';
 
 // Кадри обертання лежать на одному аркуші 5 × 4
 const FRAMES = 20;
 const COLS = 5;
-const SIZE = 720;
-
 const OUT = [0.4, 0, 1, 1];
 const IN = [0.2, 0.8, 0.2, 1];
-// Прозорість міняємо на самій картинці: обгортка вимкнула б змішування з кольором тла
-const LAYER = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.75, ease: 'easeInOut' } },
-  exit: { opacity: 0, transition: { duration: 0.55, ease: 'easeInOut' } }
-};
-
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const cache = new Map();
-/** Картинка з пам’яті: наступні банери вантажаться наперед, щоб перехід не смикався. */
-function preload(src) {
-  if (!cache.has(src)) {
-    const img = new Image();
-    img.src = src;
-    cache.set(src, img);
-  }
-  return cache.get(src);
-}
-const isReady = (img) => Boolean(img?.complete && img.naturalWidth);
-
 /** Форма, яку можна крутити мишею чи пальцем. */
 function Spinner({ object }) {
   const { still, sheet } = object;
-  const [ready, setReady] = useState(() => typeof window !== 'undefined' && isReady(cache.get(sheet)));
+  const [ready, setReady] = useState(() => typeof window !== 'undefined' && isReady(preloaded(sheet)));
   const canvasRef = useRef(null);
   const spin = useRef({ pos: 0, vel: 0, drag: null, raf: 0 });
 
   const paint = useCallback(() => {
-    const img = cache.get(sheet);
+    const img = preloaded(sheet);
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx || !isReady(img)) return;
     const p = ((spin.current.pos % FRAMES) + FRAMES) % FRAMES;
@@ -130,12 +110,13 @@ function Spinner({ object }) {
   );
 }
 
-function Picture({ slide }) {
+function Picture({ slide, lit, onToggle }) {
   if (slide.kind === 'photo') {
     if (!slide.image) return null;
     return <motion.img {...LAYER} className={slide.fit === 'object' ? 'a3-hero__obj a3-hero__cut' : 'a3-hero__photo'} src={slide.image} alt={slide.title || ''} />;
   }
   const object = OBJECTS[slide.object] || OBJECTS.vase;
+  if (object.lamp) return <LampSpinner still={object.still} lit={lit} onToggle={onToggle} />;
   if (object.sheet) return <Spinner key={object.sheet} object={object} />;
   return <motion.img {...LAYER} key={object.still} className="a3-r a3-hero__obj" src={object.still} alt="" />;
 }
@@ -148,13 +129,17 @@ export default function StoreHero3D({ slides, slide, onInkChange, products, onPr
   }, [slides, slide]);
   const [picked, setPicked] = useState(null);
   const [plastic, setPlastic] = useState({}); // колір, який обрав покупець, окремо для кожного слайда
+  const [dark, setDark] = useState({}); // лампи, у яких покупець вимкнув світло
   const calm = useReducedMotion();
 
   const S = list.find((x) => x.id === (slide || picked)) || list[0];
   const base = colorOr(S.color, SPOOLS[0][1]);
-  const spools = S.kind !== 'photo' && S.spools;
+  const spools = S.kind !== 'photo' && S.spools && !OBJECTS[S.object]?.lamp;
   const ground = (spools && plastic[S.id]) || base;
   const ink = inkFor(ground);
+  const isLamp = S.kind !== 'photo' && Boolean(OBJECTS[S.object]?.lamp);
+  const lit = !dark[S.id];
+  const toggle = () => setDark((m) => ({ ...m, [S.id]: !m[S.id] }));
   const spoolName = SPOOLS.find(([, hex]) => hex === ground.toLowerCase())?.[0];
 
   useEffect(() => { onInkChange?.(ink, ground); }, [ink, ground, onInkChange]);
@@ -162,8 +147,9 @@ export default function StoreHero3D({ slides, slide, onInkChange, products, onPr
   useEffect(() => {
     // спершу сторінка, потім картинки решти банерів
     const timer = setTimeout(() => list.forEach((x) => {
-      const src = x.kind === 'photo' ? x.image : (OBJECTS[x.object] || OBJECTS.vase).sheet || (OBJECTS[x.object] || OBJECTS.vase).still;
-      if (src) preload(src);
+      const o = OBJECTS[x.object] || OBJECTS.vase;
+      const need = x.kind === 'photo' ? [x.image] : o.lamp ? LAMP_SHEETS : [o.sheet || o.still];
+      need.filter(Boolean).forEach(preload);
     }), 1200);
     return () => clearTimeout(timer);
   }, [list]);
@@ -178,7 +164,7 @@ export default function StoreHero3D({ slides, slide, onInkChange, products, onPr
   return (
     <section className="a3-hero" data-site="hero" aria-label="Банери" style={{ backgroundColor: ground, color: ink }}>
       <AnimatePresence initial={false}>
-        <Picture key={S.id} slide={S} />
+        <Picture key={S.id} slide={S} lit={lit} onToggle={toggle} />
       </AnimatePresence>
 
       <div className="a3-hero__in">
@@ -201,6 +187,13 @@ export default function StoreHero3D({ slides, slide, onInkChange, products, onPr
               ))}
             </div>
             <AnimatePresence initial={false}>
+              {isLamp && (
+                <motion.div key="light" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.4, delay: 0.25 } }} exit={{ opacity: 0, transition: { duration: 0.2 } }}>
+                  <button type="button" className="a3-btn a3-btn--line a3-light" onClick={toggle}>
+                    {lit ? <LightbulbOff size={20} aria-hidden="true" /> : <Lightbulb size={20} aria-hidden="true" />}{lit ? 'Вимкнути світло' : 'Увімкнути світло'}
+                  </button>
+                </motion.div>
+              )}
               {spools && (
                 <motion.div key="spools" className="a3-spools" role="group" aria-label="Колір пластику" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.4, delay: 0.25 } }} exit={{ opacity: 0, transition: { duration: 0.2 } }}>
                   {spoolName && <span className="a3-spools__name" style={{ marginRight: 10, fontWeight: 500 }}>Пластик: {spoolName.toLowerCase()}</span>}
