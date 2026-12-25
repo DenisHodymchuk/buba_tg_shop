@@ -1,0 +1,1020 @@
+import crypto from 'node:crypto';
+import { supabase } from '@/lib/supabase';
+
+export const IG_CONFIG_KEY = 'instagram_config';
+export const IG_QUICK_REPLIES_KEY = 'instagram_quick_replies';
+export const IG_WEBHOOK_META_KEY = 'instagram_webhook_meta';
+export const IG_SEEN_STATE_KEY = 'instagram_seen_state';
+export const GRAPH_API_VERSION = 'v22.0';
+
+const IG_GRAPH_BASE = `https://graph.instagram.com/${GRAPH_API_VERSION}`;
+const FB_GRAPH_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
+
+export const DEFAULT_QUICK_REPLIES = [
+  {
+    id: 'qr_price_stock',
+    title: 'Ціна і наявність',
+    category: 'general',
+    text: 'Вітаємо! Дякуємо за звернення до ANDE_3D ✨ Ціна та доступні кольори залежать від обраного розміру — підкажіть, який варіант і колір вам подобається, і ми одразу все порахуємо!'
+  },
+  {
+    id: 'qr_lead_time',
+    title: 'Терміни друку',
+    category: 'general',
+    text: 'Виготовляємо під замовлення на 3D-принтері зазвичай за 1–3 робочі дні залежно від завантаження черги. Якщо потрібно на конкретну дату — напишіть, постараємося встигнути!'
+  },
+  {
+    id: 'qr_ask_np',
+    title: 'Запит даних НП',
+    category: 'order',
+    text: 'Для оформлення відправки Новою Поштою надішліть, будь ласка:\n1. Прізвище та ім’я\n2. Номер телефону\n3. Місто та № відділення або поштомату\n4. Спосіб оплати (повна на картку чи передоплата + наложка)'
+  },
+  {
+    id: 'qr_payment',
+    title: 'Оплата / передоплата',
+    category: 'order',
+    text: 'Можемо відправити по повній оплаті на картку або з мінімальною передоплатою 150 ₴ і рештою наложеним платежем на Новій Пошті. Який варіант вам зручніший? Надішлю реквізити 💳'
+  },
+  {
+    id: 'qr_replied_dm',
+    title: 'Відповіли в Direct',
+    category: 'comment',
+    text: 'Відповіли вам у Direct з усіма деталями та ціною! Перевірте, будь ласка, запити повідомлень ✨'
+  },
+  {
+    id: 'qr_shipped_ttn',
+    title: 'Відправлено / ТТН',
+    category: 'order',
+    text: 'Ваше замовлення вже запаковане та готове до відправки! Номер ТТН Нової Пошти надішлемо одразу після реєстрації посилки. Дякуємо, що обираєте ANDE_3D 🤍'
+  }
+];
+
+function generateVerifyToken() {
+  return `ande3d_ig_${crypto.randomBytes(12).toString('hex')}`;
+}
+
+function getEnvFallbackConfig() {
+  const token = String(process.env.INSTAGRAM_ACCESS_TOKEN || '').trim();
+  if (!token) {
+    const envVerify = String(process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN || '').trim();
+    const envSecret = String(process.env.INSTAGRAM_APP_SECRET || '').trim();
+    if (!envVerify && !envSecret) return null;
+    return {
+      accessToken: '',
+      apiMode: process.env.INSTAGRAM_API_MODE || 'auto',
+      igAccountId: String(process.env.INSTAGRAM_ACCOUNT_ID || '').trim(),
+      pageId: String(process.env.INSTAGRAM_PAGE_ID || '').trim(),
+      appSecret: envSecret,
+      verifyToken: envVerify || ''
+    };
+  }
+  return {
+    accessToken: token,
+    apiMode: process.env.INSTAGRAM_API_MODE || 'auto',
+    igAccountId: String(process.env.INSTAGRAM_ACCOUNT_ID || '').trim(),
+    igAppScopedId: '',
+    username: '',
+    name: '',
+    profilePictureUrl: '',
+    pageId: String(process.env.INSTAGRAM_PAGE_ID || '').trim(),
+    pageName: '',
+    appSecret: String(process.env.INSTAGRAM_APP_SECRET || '').trim(),
+    verifyToken: String(process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN || '').trim(),
+    tokenExpiresAt: null,
+    source: 'env'
+  };
+}
+
+export async function loadIgConfig({ ensureVerifyToken = false } = {}) {
+  let dbConfig = null;
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('settings')
+        .select('value')
+        .eq('key', IG_CONFIG_KEY)
+        .maybeSingle();
+      if (!error && data?.value && typeof data.value === 'object') {
+        dbConfig = data.value;
+      }
+    } catch {
+      // ignore read errors and check env fallback
+    }
+  }
+
+  const envFallback = getEnvFallbackConfig();
+  let cfg = null;
+
+  if (dbConfig && dbConfig.accessToken) {
+    cfg = {
+      ...dbConfig,
+      appSecret: dbConfig.appSecret || envFallback?.appSecret || '',
+      verifyToken: dbConfig.verifyToken || envFallback?.verifyToken || ''
+    };
+  } else if (envFallback?.accessToken) {
+    cfg = {
+      ...(dbConfig || {}),
+      ...envFallback,
+      verifyToken: dbConfig?.verifyToken || envFallback.verifyToken || '',
+      appSecret: dbConfig?.appSecret || envFallback.appSecret || ''
+    };
+  } else if (dbConfig) {
+    cfg = {
+      ...dbConfig,
+      appSecret: dbConfig.appSecret || envFallback?.appSecret || '',
+      verifyToken: dbConfig.verifyToken || envFallback?.verifyToken || ''
+    };
+  } else if (envFallback) {
+    cfg = envFallback;
+  }
+
+  if (ensureVerifyToken) {
+    if (!cfg) {
+      cfg = {
+        accessToken: '',
+        apiMode: 'auto',
+        igAccountId: '',
+        pageId: '',
+        appSecret: '',
+        verifyToken: generateVerifyToken(),
+        updatedAt: new Date().toISOString()
+      };
+      await saveIgConfig(cfg).catch(() => {});
+    } else if (!cfg.verifyToken) {
+      cfg = {
+        ...cfg,
+        verifyToken: generateVerifyToken(),
+        updatedAt: new Date().toISOString()
+      };
+      await saveIgConfig(cfg).catch(() => {});
+    }
+  }
+
+  return cfg;
+}
+
+export async function saveIgConfig(config) {
+  if (!supabase) throw new Error('Supabase не ініціалізовано');
+  const payload = {
+    ...(config || {}),
+    updatedAt: new Date().toISOString()
+  };
+  const { error } = await supabase
+    .from('settings')
+    .upsert({ key: IG_CONFIG_KEY, value: payload }, { onConflict: 'key' });
+  if (error) {
+    throw new Error(error.message || 'Помилка збереження конфігурації Instagram');
+  }
+  return payload;
+}
+
+export async function clearIgConfig() {
+  const existing = await loadIgConfig().catch(() => null);
+  if (!supabase) return;
+  const kept = {
+    accessToken: '',
+    apiMode: existing?.apiMode || 'auto',
+    igAccountId: '',
+    igAppScopedId: '',
+    username: '',
+    name: '',
+    profilePictureUrl: '',
+    pageId: '',
+    pageName: '',
+    tokenExpiresAt: null,
+    appSecret: existing?.appSecret || '',
+    verifyToken: existing?.verifyToken || generateVerifyToken(),
+    updatedAt: new Date().toISOString()
+  };
+  await supabase
+    .from('settings')
+    .upsert({ key: IG_CONFIG_KEY, value: kept }, { onConflict: 'key' });
+}
+
+export function createNewVerifyToken() {
+  return generateVerifyToken();
+}
+
+export async function loadQuickReplies() {
+  if (!supabase) return DEFAULT_QUICK_REPLIES;
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', IG_QUICK_REPLIES_KEY)
+      .maybeSingle();
+    if (!error && Array.isArray(data?.value) && data.value.length > 0) {
+      return data.value;
+    }
+  } catch {
+    // fallback to defaults
+  }
+  return DEFAULT_QUICK_REPLIES;
+}
+
+export async function saveQuickReplies(list) {
+  if (!supabase) throw new Error('Supabase не ініціалізовано');
+  const cleaned = (Array.isArray(list) ? list : [])
+    .map((item, idx) => ({
+      id: String(item?.id || `qr_${Date.now()}_${idx}`),
+      title: String(item?.title || '').trim().slice(0, 60),
+      category: ['general', 'order', 'comment'].includes(item?.category) ? item.category : 'general',
+      text: String(item?.text || '').trim().slice(0, 1000)
+    }))
+    .filter((item) => item.title && item.text);
+
+  const { error } = await supabase
+    .from('settings')
+    .upsert({ key: IG_QUICK_REPLIES_KEY, value: cleaned }, { onConflict: 'key' });
+  if (error) {
+    throw new Error(error.message || 'Помилка збереження шаблонів відповідей');
+  }
+  return cleaned;
+}
+
+export async function loadWebhookMeta() {
+  const empty = {
+    lastReceivedAt: null,
+    lastEventType: null,
+    recentCount: 0,
+    recentEvents: []
+  };
+  if (!supabase) return empty;
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', IG_WEBHOOK_META_KEY)
+      .maybeSingle();
+    if (!error && data?.value && typeof data.value === 'object') {
+      const events = Array.isArray(data.value.recentEvents) ? data.value.recentEvents : [];
+      return {
+        lastReceivedAt: data.value.lastReceivedAt || null,
+        lastEventType: data.value.lastEventType || null,
+        recentCount: Number(data.value.recentCount || events.length || 0),
+        recentEvents: events
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return empty;
+}
+
+export async function recordWebhookEvent(eventSummaries = []) {
+  if (!supabase) return;
+  const list = Array.isArray(eventSummaries) ? eventSummaries.filter(Boolean) : [eventSummaries].filter(Boolean);
+  if (list.length === 0) return;
+
+  try {
+    const existing = await loadWebhookMeta();
+    const nowIso = new Date().toISOString();
+    const normalizedNew = list.map((ev) => ({
+      type: String(ev.type || 'unknown'),
+      senderId: ev.senderId ? String(ev.senderId) : null,
+      username: ev.username ? String(ev.username) : null,
+      preview: ev.preview ? String(ev.preview).slice(0, 140) : '',
+      mediaId: ev.mediaId ? String(ev.mediaId) : null,
+      commentId: ev.commentId ? String(ev.commentId) : null,
+      receivedAt: nowIso
+    }));
+
+    const merged = [...normalizedNew, ...(existing.recentEvents || [])].slice(0, 50);
+    const nextMeta = {
+      lastReceivedAt: nowIso,
+      lastEventType: normalizedNew[0].type,
+      recentCount: Number(existing.recentCount || 0) + normalizedNew.length,
+      recentEvents: merged
+    };
+
+    await supabase
+      .from('settings')
+      .upsert({ key: IG_WEBHOOK_META_KEY, value: nextMeta }, { onConflict: 'key' });
+  } catch {
+    // webhook must still return 200 even if logging fails
+  }
+}
+
+function maskSecret(str) {
+  const s = String(str || '');
+  if (!s) return '';
+  if (s.length <= 10) return '••••••••';
+  return `${s.slice(0, 4)}${'•'.repeat(10)}${s.slice(-4)}`;
+}
+
+export function sanitizeIgConfigForClient(cfg, webhookMeta = null) {
+  const hasToken = Boolean(cfg?.accessToken);
+  const webhook = {
+    verifyToken: cfg?.verifyToken || '',
+    lastReceivedAt: webhookMeta?.lastReceivedAt || null,
+    lastEventType: webhookMeta?.lastEventType || null,
+    recentCount: Number(webhookMeta?.recentCount || 0),
+    recentEvents: Array.isArray(webhookMeta?.recentEvents) ? webhookMeta.recentEvents.slice(0, 10) : []
+  };
+
+  if (!hasToken) {
+    return {
+      connected: false,
+      apiMode: cfg?.apiMode || 'auto',
+      maskedToken: '',
+      hasAppSecret: Boolean(cfg?.appSecret),
+      account: null,
+      webhook
+    };
+  }
+
+  return {
+    connected: true,
+    apiMode: cfg.apiMode || 'instagram_login',
+    maskedToken: maskSecret(cfg.accessToken),
+    hasAppSecret: Boolean(cfg.appSecret),
+    account: {
+      id: cfg.igAccountId || '',
+      appScopedId: cfg.igAppScopedId || '',
+      username: cfg.username || '',
+      name: cfg.name || '',
+      profilePictureUrl: cfg.profilePictureUrl || '',
+      pageId: cfg.pageId || '',
+      pageName: cfg.pageName || '',
+      tokenExpiresAt: cfg.tokenExpiresAt || null
+    },
+    webhook
+  };
+}
+
+function mapMetaError(errorObj, status) {
+  const code = Number(errorObj?.code || 0);
+  const subcode = Number(errorObj?.error_subcode || 0);
+  const msg = String(errorObj?.message || '').trim();
+  const lower = msg.toLowerCase();
+
+  if (code === 190) {
+    return 'Токен доступу Meta недійсний або прострочений. Оновіть або перепідключіть токен у вкладці «Підключення».';
+  }
+  if (code === 10 && (subcode === 2534022 || lower.includes('allowed window') || lower.includes('24 hour'))) {
+    return 'Минуло 24 години з останнього повідомлення клієнта. Meta забороняє писати в Direct поза 24-годинним вікном.';
+  }
+  if (lower.includes('outside of allowed window') || lower.includes('24-hour') || lower.includes('24 hour')) {
+    return 'Минуло 24 години з останнього повідомлення клієнта. Meta дозволяє відповідати лише протягом 24 год.';
+  }
+  if (code === 200 || code === 3 || code === 10) {
+    return `Недостатньо прав доступу Meta API (${code}${subcode ? `/${subcode}` : ''}): ${msg || 'перевірте дозволи instagram_business_manage_messages / comments.'}`;
+  }
+  if (code === 4 || code === 17 || code === 613 || code === 32) {
+    return 'Перевищено ліміт запитів Meta API. Зачекайте кілька хвилин і повторіть спробу.';
+  }
+  if (code === 100 && lower.includes('nonexisting field')) {
+    return `Поле недоступне для цього типу токена або версії API: ${msg}`;
+  }
+  return msg || `Помилка Meta Graph API (HTTP ${status})`;
+}
+
+export function getHostForMode(apiMode) {
+  return apiMode === 'facebook_graph' ? 'facebook' : 'instagram';
+}
+
+export async function metaFetch(host, path, { accessToken, method = 'GET', params = null, body = null } = {}) {
+  const base = host === 'facebook' ? FB_GRAPH_BASE : IG_GRAPH_BASE;
+  const cleanPath = String(path || '').startsWith('/') ? path : `/${path}`;
+  const url = new URL(`${base}${cleanPath}`);
+
+  if (params && typeof params === 'object') {
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    });
+  }
+
+  const headers = {};
+  if (accessToken) {
+    headers['Authorization'] = `Bearer ${String(accessToken).trim()}`;
+  }
+  if (body !== null && body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(url.toString(), {
+    method,
+    headers,
+    body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000)
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.error) {
+    const err = new Error(mapMetaError(data?.error, res.status));
+    err.status = res.status;
+    err.metaCode = data?.error?.code || null;
+    err.metaSubcode = data?.error?.error_subcode || null;
+    err.rawMessage = data?.error?.message || '';
+    throw err;
+  }
+
+  return data || {};
+}
+
+function detectModeFromToken(token, requestedMode = 'auto') {
+  if (requestedMode === 'instagram_login' || requestedMode === 'facebook_graph') {
+    return requestedMode;
+  }
+  const clean = String(token || '').trim();
+  if (/^IG/i.test(clean)) return 'instagram_login';
+  if (/^EAA/i.test(clean)) return 'facebook_graph';
+  return 'auto';
+}
+
+export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', pageId = '', igAccountId = '' }) {
+  const token = String(accessToken || '').trim();
+  if (!token) {
+    throw new Error('Вставте Access Token від Meta або Instagram.');
+  }
+
+  const detected = detectModeFromToken(token, apiMode);
+
+  const tryInstagramLogin = async () => {
+    const me = await metaFetch('instagram', '/me', {
+      accessToken: token,
+      params: { fields: 'user_id,id,username,name,account_type,profile_picture_url' }
+    });
+    const resolvedId = String(me.user_id || me.id || igAccountId || '').trim();
+    if (!resolvedId) {
+      throw new Error('Instagram API не повернув ID акаунта.');
+    }
+    return {
+      apiMode: 'instagram_login',
+      accessToken: token,
+      igAccountId: resolvedId,
+      igAppScopedId: String(me.id || ''),
+      username: String(me.username || ''),
+      name: String(me.name || me.username || ''),
+      profilePictureUrl: String(me.profile_picture_url || ''),
+      pageId: '',
+      pageName: ''
+    };
+  };
+
+  const tryFacebookGraph = async () => {
+    // 1. Direct Instagram Account ID provided
+    if (igAccountId) {
+      const ig = await metaFetch('facebook', `/${encodeURIComponent(igAccountId)}`, {
+        accessToken: token,
+        params: { fields: 'id,username,name,profile_picture_url' }
+      });
+      let resolvedPageId = String(pageId || '').trim();
+      let resolvedPageName = '';
+
+      if (!resolvedPageId) {
+        try {
+          const mePage = await metaFetch('facebook', '/me', {
+            accessToken: token,
+            params: { fields: 'id,name,instagram_business_account{id}' }
+          });
+          if (mePage?.instagram_business_account?.id === ig.id) {
+            resolvedPageId = String(mePage.id || '');
+            resolvedPageName = String(mePage.name || '');
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      return {
+        apiMode: 'facebook_graph',
+        accessToken: token,
+        igAccountId: String(ig.id || igAccountId),
+        igAppScopedId: '',
+        username: String(ig.username || ''),
+        name: String(ig.name || ig.username || ''),
+        profilePictureUrl: String(ig.profile_picture_url || ''),
+        pageId: resolvedPageId,
+        pageName: resolvedPageName
+      };
+    }
+
+    // 2. Try /me as a Facebook Page token
+    try {
+      const me = await metaFetch('facebook', '/me', {
+        accessToken: token,
+        params: { fields: 'id,name,instagram_business_account{id,username,name,profile_picture_url}' }
+      });
+      if (me?.instagram_business_account?.id) {
+        const ig = me.instagram_business_account;
+        return {
+          apiMode: 'facebook_graph',
+          accessToken: token,
+          igAccountId: String(ig.id),
+          igAppScopedId: '',
+          username: String(ig.username || ''),
+          name: String(ig.name || ig.username || ''),
+          profilePictureUrl: String(ig.profile_picture_url || ''),
+          pageId: String(me.id || ''),
+          pageName: String(me.name || '')
+        };
+      }
+    } catch {
+      // might be a User token without page fields directly on /me
+    }
+
+    // 3. Try /me/accounts (Facebook User token)
+    const accountsRes = await metaFetch('facebook', '/me/accounts', {
+      accessToken: token,
+      params: {
+        fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}',
+        limit: '50'
+      }
+    });
+
+    const pagesWithIg = (Array.isArray(accountsRes?.data) ? accountsRes.data : []).filter(
+      (p) => p?.instagram_business_account?.id
+    );
+
+    if (pagesWithIg.length === 0) {
+      throw new Error(
+        'Не знайдено прив’язаного Instagram Business/Creator акаунта на жодній Facebook-сторінці. Переконайтеся, що акаунт переведено у професійний режим і пов’язано зі сторінкою Facebook (або використайте Instagram Login).'
+      );
+    }
+
+    let chosen = null;
+    if (pageId) {
+      chosen = pagesWithIg.find((p) => String(p.id) === String(pageId));
+    } else if (pagesWithIg.length === 1) {
+      chosen = pagesWithIg[0];
+    }
+
+    if (!chosen) {
+      return {
+        needsPageSelection: true,
+        pages: pagesWithIg.map((p) => ({
+          pageId: String(p.id),
+          pageName: String(p.name || ''),
+          igAccountId: String(p.instagram_business_account.id),
+          username: String(p.instagram_business_account.username || ''),
+          name: String(p.instagram_business_account.name || ''),
+          profilePictureUrl: String(p.instagram_business_account.profile_picture_url || '')
+        }))
+      };
+    }
+
+    const ig = chosen.instagram_business_account;
+    return {
+      apiMode: 'facebook_graph',
+      accessToken: String(chosen.access_token || token),
+      igAccountId: String(ig.id),
+      igAppScopedId: '',
+      username: String(ig.username || ''),
+      name: String(ig.name || ig.username || ''),
+      profilePictureUrl: String(ig.profile_picture_url || ''),
+      pageId: String(chosen.id),
+      pageName: String(chosen.name || '')
+    };
+  };
+
+  if (detected === 'instagram_login') {
+    return tryInstagramLogin();
+  }
+  if (detected === 'facebook_graph') {
+    return tryFacebookGraph();
+  }
+
+  // Fallback auto-probe
+  try {
+    return await tryInstagramLogin();
+  } catch (igErr) {
+    try {
+      return await tryFacebookGraph();
+    } catch {
+      throw igErr;
+    }
+  }
+}
+
+export async function refreshInstagramLoginToken(accessToken) {
+  const url = new URL('https://graph.instagram.com/refresh_access_token');
+  url.searchParams.set('grant_type', 'ig_refresh_token');
+  url.searchParams.set('access_token', String(accessToken || '').trim());
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000)
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.error || !data?.access_token) {
+    throw new Error(mapMetaError(data?.error, res.status));
+  }
+
+  const expiresIn = Number(data.expires_in || 60 * 24 * 3600);
+  const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+
+  return {
+    accessToken: String(data.access_token),
+    expiresIn,
+    tokenExpiresAt
+  };
+}
+
+export async function testInstagramCapabilities(cfg) {
+  const host = getHostForMode(cfg.apiMode);
+  const profilePath = cfg.apiMode === 'facebook_graph' && cfg.igAccountId ? `/${cfg.igAccountId}` : '/me';
+  const convNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
+  const mediaNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || 'me') : 'me';
+
+  const result = {
+    profile: { ok: false, error: null },
+    messages: { ok: false, error: null },
+    comments: { ok: false, error: null }
+  };
+
+  try {
+    await metaFetch(host, profilePath, {
+      accessToken: cfg.accessToken,
+      params: { fields: cfg.apiMode === 'facebook_graph' ? 'id,username' : 'user_id,id,username' }
+    });
+    result.profile.ok = true;
+  } catch (err) {
+    result.profile.error = err.message;
+  }
+
+  try {
+    await metaFetch(host, `/${convNode}/conversations`, {
+      accessToken: cfg.accessToken,
+      params: { platform: 'instagram', limit: '1', fields: 'id' }
+    });
+    result.messages.ok = true;
+  } catch (err) {
+    result.messages.error = err.message;
+  }
+
+  try {
+    await metaFetch(host, `/${mediaNode}/media`, {
+      accessToken: cfg.accessToken,
+      params: { limit: '1', fields: 'id,comments_count' }
+    });
+    result.comments.ok = true;
+  } catch (err) {
+    result.comments.error = err.message;
+  }
+
+  return result;
+}
+
+function getSelfIds(cfg) {
+  const ids = new Set();
+  if (cfg?.igAccountId) ids.add(String(cfg.igAccountId));
+  if (cfg?.igAppScopedId) ids.add(String(cfg.igAppScopedId));
+  if (cfg?.pageId) ids.add(String(cfg.pageId));
+  return ids;
+}
+
+function isFromOurAccount(sender, cfg) {
+  if (!sender) return false;
+  const selfIds = getSelfIds(cfg);
+  if (sender.id && selfIds.has(String(sender.id))) return true;
+  if (
+    cfg?.username &&
+    sender.username &&
+    String(sender.username).toLowerCase() === String(cfg.username).toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function parseAttachments(rawAttachments) {
+  const list = Array.isArray(rawAttachments?.data)
+    ? rawAttachments.data
+    : Array.isArray(rawAttachments)
+      ? rawAttachments
+      : [];
+
+  return list
+    .map((att) => {
+      const imageUrl = att?.image_data?.url || att?.image_data?.preview_url || null;
+      const videoUrl = att?.video_data?.url || att?.video_data?.preview_url || null;
+      const payloadUrl = att?.payload?.url || att?.file_url || null;
+      let type = att?.type || 'file';
+      if (imageUrl) type = 'image';
+      else if (videoUrl) type = 'video';
+      return {
+        type,
+        url: imageUrl || videoUrl || payloadUrl || null,
+        mimeType: att?.mime_type || null,
+        name: att?.name || null
+      };
+    })
+    .filter((a) => a.url || a.name);
+}
+
+function parseStoryContext(story) {
+  if (!story || typeof story !== 'object') return null;
+  if (story.reply_to) {
+    return {
+      kind: 'reply',
+      id: story.reply_to.id || null,
+      link: story.reply_to.link || null
+    };
+  }
+  if (story.mention) {
+    return {
+      kind: 'mention',
+      id: story.mention.id || null,
+      link: story.mention.link || null
+    };
+  }
+  return null;
+}
+
+function normalizeMessage(msg, cfg) {
+  const from = msg?.from || {};
+  const isFromMe = isFromOurAccount(from, cfg);
+  return {
+    id: String(msg?.id || ''),
+    text: String(msg?.message || ''),
+    createdTime: msg?.created_time || null,
+    isFromMe,
+    senderId: from?.id ? String(from.id) : '',
+    senderUsername: from?.username ? String(from.username) : '',
+    senderName: from?.name ? String(from.name) : '',
+    attachments: parseAttachments(msg?.attachments),
+    story: parseStoryContext(msg?.story)
+  };
+}
+
+function compute24hWindow(messages) {
+  let lastCustomerTimeMs = 0;
+  for (const m of messages) {
+    if (!m.isFromMe && m.createdTime) {
+      const ts = new Date(m.createdTime).getTime();
+      if (Number.isFinite(ts) && ts > lastCustomerTimeMs) {
+        lastCustomerTimeMs = ts;
+      }
+    }
+  }
+  if (!lastCustomerTimeMs) {
+    return { within24h: false, hoursLeft24h: 0, lastCustomerMessageAt: null };
+  }
+  const elapsedMs = Date.now() - lastCustomerTimeMs;
+  const windowMs = 24 * 60 * 60 * 1000;
+  const leftMs = Math.max(0, windowMs - elapsedMs);
+  return {
+    within24h: leftMs > 0,
+    hoursLeft24h: leftMs > 0 ? Math.max(0.1, Number((leftMs / (60 * 60 * 1000)).toFixed(1))) : 0,
+    lastCustomerMessageAt: new Date(lastCustomerTimeMs).toISOString()
+  };
+}
+
+export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
+  const host = getHostForMode(cfg.apiMode);
+  const convNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
+
+  const res = await metaFetch(host, `/${convNode}/conversations`, {
+    accessToken: cfg.accessToken,
+    params: {
+      platform: 'instagram',
+      limit: String(limit),
+      after: after || undefined,
+      fields: 'id,updated_time,participants,messages.limit(15){id,message,from,to,created_time,attachments,story}'
+    }
+  });
+
+  const rawList = Array.isArray(res?.data) ? res.data : [];
+  const conversations = rawList.map((conv) => {
+    const participants = Array.isArray(conv?.participants?.data)
+      ? conv.participants.data
+      : [];
+
+    const customerParticipant =
+      participants.find((p) => !isFromOurAccount(p, cfg)) ||
+      participants[0] ||
+      {};
+
+    const rawMsgs = Array.isArray(conv?.messages?.data) ? conv.messages.data : [];
+    const messages = rawMsgs
+      .map((m) => normalizeMessage(m, cfg))
+      .sort((a, b) => new Date(a.createdTime || 0).getTime() - new Date(b.createdTime || 0).getTime());
+
+    const lastMessage = messages[messages.length - 1] || null;
+    const windowInfo = compute24hWindow(messages);
+
+    return {
+      id: String(conv.id),
+      updatedTime: conv.updated_time || lastMessage?.createdTime || null,
+      customer: {
+        id: String(customerParticipant.id || ''),
+        username: String(customerParticipant.username || ''),
+        name: String(customerParticipant.name || customerParticipant.username || 'Клієнт Instagram')
+      },
+      messages,
+      lastMessage,
+      lastMessageIsFromMe: Boolean(lastMessage?.isFromMe),
+      ...windowInfo
+    };
+  });
+
+  conversations.sort(
+    (a, b) => new Date(b.updatedTime || 0).getTime() - new Date(a.updatedTime || 0).getTime()
+  );
+
+  return {
+    conversations,
+    paging: {
+      nextAfter: res?.paging?.cursors?.after || null,
+      hasNext: Boolean(res?.paging?.next)
+    }
+  };
+}
+
+export async function fetchConversationMessages(cfg, conversationId, { limit = 50 } = {}) {
+  const host = getHostForMode(cfg.apiMode);
+  const res = await metaFetch(host, `/${encodeURIComponent(conversationId)}/messages`, {
+    accessToken: cfg.accessToken,
+    params: {
+      fields: 'id,message,from,to,created_time,attachments,story',
+      limit: String(limit)
+    }
+  });
+
+  const rawMsgs = Array.isArray(res?.data) ? res.data : [];
+  const messages = rawMsgs
+    .map((m) => normalizeMessage(m, cfg))
+    .sort((a, b) => new Date(a.createdTime || 0).getTime() - new Date(b.createdTime || 0).getTime());
+
+  return {
+    messages,
+    ...compute24hWindow(messages)
+  };
+}
+
+export async function sendDirectMessage(cfg, { recipientId, commentId, text }) {
+  const messageText = String(text || '').trim();
+  if (!messageText) {
+    throw new Error('Введіть текст повідомлення.');
+  }
+  if (!recipientId && !commentId) {
+    throw new Error('Не вказано отримувача повідомлення.');
+  }
+
+  const host = getHostForMode(cfg.apiMode);
+  const sendNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
+
+  const recipient = commentId
+    ? { comment_id: String(commentId) }
+    : { id: String(recipientId) };
+
+  const res = await metaFetch(host, `/${sendNode}/messages`, {
+    accessToken: cfg.accessToken,
+    method: 'POST',
+    body: {
+      recipient,
+      message: { text: messageText }
+    }
+  });
+
+  return {
+    messageId: String(res.message_id || res.id || `local_${Date.now()}`),
+    recipientId: String(res.recipient_id || recipientId || ''),
+    createdTime: new Date().toISOString()
+  };
+}
+
+export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = '' } = {}) {
+  const host = getHostForMode(cfg.apiMode);
+  const mediaNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || 'me') : 'me';
+
+  const mediaRes = await metaFetch(host, `/${mediaNode}/media`, {
+    accessToken: cfg.accessToken,
+    params: {
+      fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,like_count',
+      limit: String(mediaLimit)
+    }
+  });
+
+  const media = (Array.isArray(mediaRes?.data) ? mediaRes.data : []).map((m) => ({
+    id: String(m.id),
+    caption: String(m.caption || ''),
+    mediaType: String(m.media_type || 'IMAGE'),
+    mediaUrl: m.media_url || null,
+    thumbnailUrl: m.thumbnail_url || m.media_url || null,
+    permalink: m.permalink || null,
+    timestamp: m.timestamp || null,
+    commentsCount: Number(m.comments_count || 0),
+    likeCount: Number(m.like_count || 0)
+  }));
+
+  const targetMedia = mediaId
+    ? media.filter((m) => m.id === String(mediaId))
+    : media.filter((m) => m.commentsCount > 0);
+
+  const comments = [];
+  const batchSize = 5;
+
+  for (let i = 0; i < targetMedia.length; i += batchSize) {
+    const batch = targetMedia.slice(i, i + batchSize);
+    const batchResults = await Promise.allSettled(
+      batch.map(async (m) => {
+        const cRes = await metaFetch(host, `/${encodeURIComponent(m.id)}/comments`, {
+          accessToken: cfg.accessToken,
+          params: {
+            fields: 'id,text,username,timestamp,like_count,hidden,from,replies{id,text,username,timestamp,from,like_count}',
+            limit: '50'
+          }
+        });
+        const items = Array.isArray(cRes?.data) ? cRes.data : [];
+        return items.map((c) => {
+          const repliesRaw = Array.isArray(c?.replies?.data) ? c.replies.data : [];
+          const replies = repliesRaw
+            .map((r) => {
+              const rUser = String(r?.username || r?.from?.username || '');
+              const isFromUs =
+                isFromOurAccount(r?.from, cfg) ||
+                (cfg?.username && rUser.toLowerCase() === String(cfg.username).toLowerCase());
+              return {
+                id: String(r.id),
+                text: String(r.text || ''),
+                username: rUser,
+                timestamp: r.timestamp || null,
+                likeCount: Number(r.like_count || 0),
+                isFromMe: Boolean(isFromUs)
+              };
+            })
+            .sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
+
+          const authorUsername = String(c?.username || c?.from?.username || '');
+          return {
+            id: String(c.id),
+            text: String(c.text || ''),
+            username: authorUsername,
+            userId: c?.from?.id ? String(c.from.id) : '',
+            timestamp: c.timestamp || null,
+            likeCount: Number(c.like_count || 0),
+            hidden: Boolean(c.hidden),
+            replies,
+            isRepliedByUs: replies.some((r) => r.isFromMe),
+            mediaId: m.id,
+            mediaCaption: m.caption,
+            mediaThumbnail: m.thumbnailUrl,
+            mediaPermalink: m.permalink,
+            mediaType: m.mediaType
+          };
+        });
+      })
+    );
+
+    batchResults.forEach((r) => {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        comments.push(...r.value);
+      }
+    });
+  }
+
+  comments.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+
+  return { media, comments };
+}
+
+export async function replyToComment(cfg, { commentId, message }) {
+  const cleanId = String(commentId || '').trim();
+  const cleanMsg = String(message || '').trim();
+  if (!cleanId) throw new Error('Не вказано ID коментаря.');
+  if (!cleanMsg) throw new Error('Введіть текст відповіді.');
+
+  const host = getHostForMode(cfg.apiMode);
+  const res = await metaFetch(host, `/${encodeURIComponent(cleanId)}/replies`, {
+    accessToken: cfg.accessToken,
+    method: 'POST',
+    body: { message: cleanMsg }
+  });
+
+  return {
+    id: String(res.id || `reply_${Date.now()}`),
+    text: cleanMsg,
+    username: cfg.username || 'ande_3d',
+    timestamp: new Date().toISOString(),
+    likeCount: 0,
+    isFromMe: true
+  };
+}
+
+export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
+  if (!appSecret) return true;
+  const sig = String(signatureHeader || '').trim();
+  if (!sig || !sig.startsWith('sha256=')) return false;
+
+  const expectedHex = crypto
+    .createHmac('sha256', String(appSecret))
+    .update(rawBody, 'utf8')
+    .digest('hex');
+
+  const receivedHex = sig.slice(7).trim();
+  try {
+    const a = Buffer.from(expectedHex, 'hex');
+    const b = Buffer.from(receivedHex, 'hex');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}

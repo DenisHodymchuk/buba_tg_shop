@@ -1036,7 +1036,7 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
       const name = `${details.firstName || ''} ${details.lastName || ''} ${s.customers?.first_name || ''} ${s.customers?.last_name || ''}`.toLowerCase();
       const phone = `${details.phone || ''} ${s.customers?.phone || ''}`;
       const num = s.order_number || '';
-      const notes = `${details.notes || ''} ${details.city || ''} ${details.ttn || ''} ${(details.items || []).map(i => `${i.name || ''} ${(i.colors || []).join(' ')} ${i.item_note || ''}`).join(' ')}`.toLowerCase();
+      const notes = `${details.notes || ''} ${details.city || ''} ${details.ttn || ''} ${details.ig_username ? `@${details.ig_username} ${details.ig_username}` : ''} ${(details.items || []).map(i => `${i.name || ''} ${(i.colors || []).join(' ')} ${i.item_note || ''}`).join(' ')}`.toLowerCase();
       const query = searchQuery.toLowerCase();
       const matchesSearch = !searchQuery || name.includes(query) || phone.includes(query) || num.toLowerCase().includes(query) || notes.includes(query);
 
@@ -2772,6 +2772,11 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                           <span style={isWebsiteOrder ? { fontSize: 10.5, fontWeight: 800, color: '#13151B', background: '#93A2FA', padding: '2px 8px', borderRadius: 999 } : { fontSize: 11, fontWeight: 500, color: 'var(--color-ink-2)', background: 'oklch(100% 0 0 / 0.05)', padding: '2px 8px', borderRadius: 999 }}>
                             {isWebsiteOrder ? '🌐 З САЙТУ' : getPlatformBadgeName(sale.source)}
                           </span>
+                          {details.ig_username && (
+                            <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--color-accent)', background: 'var(--color-accent-soft)', border: '1px solid var(--color-accent-border)', padding: '2px 7px', borderRadius: 999 }}>
+                              @{String(details.ig_username).replace(/^@/, '')}
+                            </span>
+                          )}
                           <span style={{
                             fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999,
                             background: sale.payment_status === 'paid' ? 'var(--color-accent-soft)' : 'var(--color-accent-2-soft)',
@@ -2998,6 +3003,11 @@ export default function SalesDashboard({ showToast, externalOpenAdd, onClearExte
                               }}>
                                 {isWebsiteOrder ? '🌐 З САЙТУ' : getPlatformBadgeName(sale.source)}
                               </span>
+                              {details.ig_username && (
+                                <span style={{ fontSize: 10.5, fontWeight: 500, color: 'var(--color-accent)', background: 'var(--color-accent-soft)', border: '1px solid var(--color-accent-border)', padding: '2px 7px', borderRadius: 999 }}>
+                                  @{String(details.ig_username).replace(/^@/, '')}
+                                </span>
+                              )}
                               <span className="dusk-num" style={{ fontSize: 11.5, color: 'var(--color-muted)' }}>
                                 {sale.order_number ? sale.order_number.replace(/^MAN-[A-Z]+-/, '#') : `#${sale.id.slice(0, 6)}`}
                               </span>

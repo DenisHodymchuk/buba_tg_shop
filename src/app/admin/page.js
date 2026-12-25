@@ -27,6 +27,8 @@ import BulkMakerWorldImportModal from '@/components/BulkMakerWorldImportModal';
 import StudioStyleModal from '@/components/StudioStyleModal';
 import BulkPriceModal from '@/components/BulkPriceModal';
 import BambuCloudPanel from '@/components/BambuCloudPanel';
+import InstagramDashboard from '@/components/InstagramDashboard';
+import InstagramIcon from '@/components/InstagramIcon';
 import { parseProductSizes, embedProductSizes, normalizeSizes } from '@/lib/productSizes';
 import { renameCategory } from '@/lib/renameCategory';
 
@@ -363,6 +365,7 @@ export default function AdminPanel() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [triggerAddSale, setTriggerAddSale] = useState(false);
   const [externalEditOrder, setExternalEditOrder] = useState(null);
+  const [igUnreadCount, setIgUnreadCount] = useState(0);
   const [productViewMode, setProductViewMode] = useState('grid'); // 'grid' | 'list'
 
   const showToast = (message, type = 'success') => {
@@ -1616,6 +1619,7 @@ export default function AdminPanel() {
     shipping_list: { title: 'Кабінет відправок', group: 'Виробництво й логістика' },
     farm: { title: '3D-ферма принтерів', group: 'Виробництво й логістика' },
     links_editor: { title: 'Мультипосилання', group: 'Маркетинг і клієнти' },
+    instagram: { title: 'Instagram (Direct і коментарі)', group: 'Маркетинг і клієнти' },
     users: { title: 'Клієнти та бонуси', group: 'Маркетинг і клієнти' },
     reviews: { title: 'Відгуки клієнтів', group: 'Маркетинг і клієнти' },
     broadcast: { title: 'Telegram-розсилка', group: 'Маркетинг і клієнти' },
@@ -1746,6 +1750,7 @@ export default function AdminPanel() {
               id: 'marketing_clients',
               title: 'Маркетинг і клієнти',
               items: [
+                { id: 'instagram', label: 'Instagram', icon: <InstagramIcon size={15} />, count: igUnreadCount || null, signal: 'apricot' },
                 { id: 'users', label: 'Клієнти та бонуси', icon: <User size={15} />, count: users.length || null },
                 { id: 'reviews', label: 'Відгуки', icon: <MessageSquare size={15} />, count: reviews.length || null },
                 { id: 'broadcast', label: 'Telegram-розсилка', icon: <Send size={15} /> },
@@ -2008,6 +2013,18 @@ export default function AdminPanel() {
                 <span className="dusk-dot dusk-dot--apricot" style={{ width: 6, height: 6 }} />
                 <span>До відправки</span>
                 <span className="dusk-num" style={{ opacity: 0.75 }}>{readyToShipCount}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('instagram')}
+                className={`dusk-facet-pill ${activeTab === 'instagram' ? 'active' : ''}`}
+              >
+                <InstagramIcon size={12} />
+                <span>Instagram</span>
+                {igUnreadCount > 0 && (
+                  <span className="dusk-num" style={{ color: 'var(--color-accent-2)', fontWeight: 600 }}>{igUnreadCount}</span>
+                )}
               </button>
             </div>
 
@@ -2923,6 +2940,20 @@ export default function AdminPanel() {
                 setExternalEditOrder(ord);
                 setActiveTab('sales_cabinet');
               }}
+            />
+          ) : activeTab === 'instagram' ? (
+            <InstagramDashboard
+              supabase={supabase}
+              orders={orders}
+              products={products}
+              showToast={showToast}
+              isMobile={isMobile}
+              onOrderCreated={() => fetchOrders()}
+              onOpenOrderInSales={(ord) => {
+                setExternalEditOrder(ord);
+                setActiveTab('sales_cabinet');
+              }}
+              onUnreadCountChange={setIgUnreadCount}
             />
           ) : activeTab === 'sales_cabinet' ? (
             <SalesDashboard
