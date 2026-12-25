@@ -54,7 +54,7 @@ export default function InstagramDashboard({
   useEffect(() => {
     const check = () => {
       setViewportMobile(window.innerWidth < 768);
-      setIsNarrowDesktop(window.innerWidth < 1260);
+      setIsNarrowDesktop(window.innerWidth < 1220);
     };
     check();
     window.addEventListener('resize', check);
@@ -94,7 +94,7 @@ export default function InstagramDashboard({
 
   // Quick Sale side panel state
   const [salePanelOpen, setSalePanelOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1260 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1220 : true
   );
   const [commentSaleContext, setCommentSaleContext] = useState(null);
   const [aiSeedRequest, setAiSeedRequest] = useState(null);
@@ -102,6 +102,7 @@ export default function InstagramDashboard({
   // Unread tracking
   const [seenMap, setSeenMap] = useState({});
   const didInitialTabRef = useRef(false);
+  const messagesContainerRef = useRef(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -403,6 +404,17 @@ export default function InstagramDashboard({
     [conversations, selectedConvId]
   );
 
+  // Keep latest message visible when opening or receiving messages in a thread
+  useEffect(() => {
+    if (activeTab !== 'dm' || !selectedConvId) return;
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeTab, selectedConvId, selectedConv?.messages?.length]);
+
   // Build context for InstagramQuickSalePanel
   const activeSaleContext = useMemo(() => {
     if (activeTab === 'comments' || commentSaleContext) {
@@ -590,15 +602,32 @@ export default function InstagramDashboard({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minHeight: isMobile ? 'auto' : 'calc(100vh - 96px)' }}>
-      {/* Header */}
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box',
+        height: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 'calc(100vh - 92px)' : 'auto',
+        overflow: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 'hidden' : 'visible'
+      }}
+    >
+      {/* Compact Header */}
       <div
         className="dusk-glass"
         style={{
-          padding: isMobile ? 14 : '16px 20px',
+          padding: isMobile ? '10px 12px' : '10px 14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 14
+          gap: isMobile ? 8 : 0,
+          flexShrink: 0,
+          width: '100%',
+          maxWidth: '100%',
+          minWidth: 0,
+          boxSizing: 'border-box'
         }}
       >
         <div
@@ -606,16 +635,18 @@ export default function InstagramDashboard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: isMobile ? 'wrap' : 'nowrap'
+            gap: 10,
+            flexWrap: isMobile ? 'wrap' : 'nowrap',
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          {/* Left: Brand + @handle + compact desktop inline stats */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: isMobile ? '1 1 auto' : '0 1 auto' }}>
             <div
               style={{
-                width: 34,
-                height: 34,
-                borderRadius: 10,
+                width: 30,
+                height: 30,
+                borderRadius: 9,
                 background: isWorkspaceReady ? 'var(--color-accent-soft)' : 'var(--color-paper-3)',
                 border: `1px solid ${isWorkspaceReady ? 'var(--color-accent-border)' : 'var(--color-rule)'}`,
                 color: isWorkspaceReady ? 'var(--color-accent)' : 'var(--color-muted)',
@@ -625,35 +656,64 @@ export default function InstagramDashboard({
                 flexShrink: 0
               }}
             >
-              <InstagramIcon size={17} />
+              <InstagramIcon size={15} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h1 className="dusk-heading" style={{ fontSize: isMobile ? 18 : 21 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'nowrap', minWidth: 0 }}>
+                <h1 className="dusk-heading" style={{ fontSize: isMobile ? 16 : 17, whiteSpace: 'nowrap' }}>
                   Instagram
                 </h1>
                 {demoMode && (
-                  <span className="dusk-badge dusk-badge--apricot" style={{ fontSize: 10.5, padding: '2px 8px' }}>
-                    Демо-режим
+                  <span className="dusk-badge dusk-badge--apricot" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
+                    Демо
                   </span>
                 )}
                 {!demoMode && configState?.connected && (
-                  <span className="dusk-badge dusk-badge--periwinkle" style={{ fontSize: 10.5, padding: '2px 8px' }}>
+                  <span className="dusk-badge dusk-badge--periwinkle" style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}>
                     <span className="dusk-dot dusk-dot--periwinkle" style={{ width: 5, height: 5 }} />
                     @{activeAccount?.username || 'connected'}
                   </span>
                 )}
+                {!isMobile && isWorkspaceReady && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginLeft: 6,
+                      paddingLeft: 10,
+                      borderLeft: '1px solid var(--color-rule)',
+                      minWidth: 0,
+                      overflow: 'hidden'
+                    }}
+                  >
+                    <span className="dusk-badge dusk-badge--neutral dusk-num" style={{ fontSize: 11, padding: '3px 8px', flexShrink: 0 }}>
+                      Direct: <strong style={{ color: 'var(--color-ink)', marginLeft: 3 }}>{conversations.length}</strong>
+                    </span>
+                    <span
+                      className={`dusk-badge dusk-num ${unansweredCommentsCount > 0 ? 'dusk-badge--apricot' : 'dusk-badge--neutral'}`}
+                      style={{ fontSize: 11, padding: '3px 8px', flexShrink: 0 }}
+                    >
+                      Комент.: <strong style={{ marginLeft: 3 }}>{unansweredCommentsCount}</strong>
+                    </span>
+                    <span className="dusk-badge dusk-badge--periwinkle dusk-num" style={{ fontSize: 11, padding: '3px 8px', flexShrink: 0 }}>
+                      Продажі: <strong style={{ marginLeft: 3 }}>{orderIndex.totalCount}</strong>
+                      <span style={{ opacity: 0.78, marginLeft: 4 }}>· {orderIndex.totalSum} ₴</span>
+                    </span>
+                  </div>
+                )}
               </div>
-              {!isMobile && (
-                <p className="dusk-subheading" style={{ fontSize: 12.5, marginTop: 2 }}>
+              {!isMobile && (activeTab === 'setup' || !isWorkspaceReady) && (
+                <p className="dusk-subheading" style={{ fontSize: 11.5, marginTop: 2 }}>
                   Direct-повідомлення, коментарі під публікаціями та швидке створення продажів
                 </p>
               )}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
-            <div className="dusk-segmented">
+          {/* Right: Segmented tabs + refresh */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
+            <div className="dusk-segmented" style={{ padding: 2 }}>
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
@@ -666,7 +726,7 @@ export default function InstagramDashboard({
                       setActiveTab(tab.id);
                       if (tab.id !== 'comments') setCommentSaleContext(null);
                     }}
-                    style={{ position: 'relative', background: 'transparent', boxShadow: 'none' }}
+                    style={{ position: 'relative', background: 'transparent', boxShadow: 'none', height: 28, padding: isMobile ? '0 8px' : '0 10px', fontSize: 12 }}
                   >
                     {active && (
                       <motion.span
@@ -682,7 +742,7 @@ export default function InstagramDashboard({
                         }}
                       />
                     )}
-                    <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ position: 'relative', zIndex: 1, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <Icon size={13} />
                       <span>{tab.label}</span>
                       {tab.count > 0 && (
@@ -711,77 +771,29 @@ export default function InstagramDashboard({
               className="dusk-btn dusk-btn--ghost dusk-btn--sm"
               onClick={handleRefreshAll}
               disabled={loadingConvs || loadingComments}
-              style={{ height: 34, width: 34, padding: 0 }}
+              style={{ height: 32, width: 32, padding: 0 }}
               title="Оновити"
             >
-              <RefreshCw size={14} className={loadingConvs || loadingComments ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={loadingConvs || loadingComments ? 'animate-spin' : ''} />
             </button>
           </div>
         </div>
 
-        {/* 4-cell Dusk Tally */}
-        <div
-          className="dusk-tally"
-          style={{
-            gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-            background: 'var(--color-paper-2)',
-            borderRadius: 10,
-            padding: '10px 14px'
-          }}
-        >
-          <div className="dusk-tally__cell" style={{ padding: isMobile ? '4px 10px 4px 0' : '2px 16px 2px 0' }}>
-            <span className="dusk-tally__label">Діалоги Direct</span>
-            <div className="dusk-tally__value" style={{ fontSize: isMobile ? 18 : 21 }}>
-              {conversations.length}
-              {unreadDmsCount > 0 && (
-                <span style={{ fontSize: 12, color: 'var(--color-accent-2)', marginLeft: 8, fontWeight: 500 }}>
-                  {unreadDmsCount} нові
-                </span>
-              )}
-            </div>
+        {/* Mobile compact inline stats strip */}
+        {isMobile && (
+          <div className="hide-scrollbar" style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto', flexWrap: 'nowrap', minWidth: 0 }}>
+            <span className="dusk-badge dusk-badge--neutral dusk-num" style={{ fontSize: 10.5, padding: '2px 7px', flexShrink: 0 }}>
+              Direct: {conversations.length}
+              {unreadDmsCount > 0 ? ` (${unreadDmsCount} нові)` : ''}
+            </span>
+            <span className={`dusk-badge dusk-num ${unansweredCommentsCount > 0 ? 'dusk-badge--apricot' : 'dusk-badge--neutral'}`} style={{ fontSize: 10.5, padding: '2px 7px', flexShrink: 0 }}>
+              Комент.: {unansweredCommentsCount}
+            </span>
+            <span className="dusk-badge dusk-badge--periwinkle dusk-num" style={{ fontSize: 10.5, padding: '2px 7px', flexShrink: 0 }}>
+              Продажі: {orderIndex.totalCount} · {orderIndex.totalSum} ₴
+            </span>
           </div>
-
-          <div className="dusk-tally__cell" style={{ padding: isMobile ? '4px 0 4px 10px' : '2px 16px' }}>
-            <span className="dusk-tally__label">Без відповіді (комент.)</span>
-            <div
-              className="dusk-tally__value"
-              style={{
-                fontSize: isMobile ? 18 : 21,
-                color: unansweredCommentsCount > 0 ? 'var(--color-accent-2)' : 'var(--color-ink)'
-              }}
-            >
-              {unansweredCommentsCount}
-            </div>
-          </div>
-
-          <div className="dusk-tally__cell" style={{ padding: isMobile ? '4px 10px 4px 0' : '2px 16px', borderLeft: isMobile ? 0 : undefined }}>
-            <span className="dusk-tally__label">Продажі з Instagram</span>
-            <div className="dusk-tally__value" style={{ fontSize: isMobile ? 18 : 21, color: 'var(--color-accent)' }}>
-              {orderIndex.totalCount}
-              <span style={{ fontSize: 12, color: 'var(--color-muted)', marginLeft: 6, fontWeight: 400 }}>
-                {orderIndex.totalSum} ₴
-              </span>
-            </div>
-          </div>
-
-          <div className="dusk-tally__cell" style={{ padding: isMobile ? '4px 0 4px 10px' : '2px 0 2px 16px' }}>
-            <span className="dusk-tally__label">Статус підключення</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, marginTop: 4 }}>
-              <span
-                className={`dusk-dot ${
-                  configState?.connected
-                    ? 'dusk-dot--periwinkle'
-                    : demoMode
-                      ? 'dusk-dot--apricot'
-                      : 'dusk-dot--muted'
-                }`}
-              />
-              <span style={{ color: configState?.connected ? 'var(--color-accent)' : demoMode ? 'var(--color-accent-2)' : 'var(--color-muted)' }}>
-                {configState?.connected ? 'Онлайн' : demoMode ? 'Демо' : 'Не підключено'}
-              </span>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Body with smooth AnimatePresence tab switch */}
@@ -845,13 +857,17 @@ export default function InstagramDashboard({
                 flex: 1,
                 display: 'grid',
                 gridTemplateColumns: isMobile
-                  ? '1fr'
+                  ? 'minmax(0, 1fr)'
                   : salePanelOpen && !isNarrowDesktop
-                    ? '290px minmax(0, 1fr) 360px'
-                    : '290px minmax(0, 1fr)',
-                gap: 12,
-                minHeight: isMobile ? 520 : 620,
-                height: isMobile ? 'auto' : 'calc(100vh - 265px)'
+                    ? 'minmax(215px, 250px) minmax(0, 1fr) minmax(355px, 405px)'
+                    : 'minmax(220px, 265px) minmax(0, 1fr)',
+                gap: 10,
+                width: '100%',
+                maxWidth: '100%',
+                minWidth: 0,
+                minHeight: isMobile ? 480 : 420,
+                height: isMobile ? 'auto' : 'calc(100vh - 166px)',
+                overflow: 'hidden'
               }}
             >
               {/* Left Column: Conversation list */}
@@ -863,7 +879,9 @@ export default function InstagramDashboard({
                     flexDirection: 'column',
                     overflow: 'hidden',
                     border: '1px solid var(--color-rule)',
-                    minHeight: 420
+                    minWidth: 0,
+                    minHeight: 0,
+                    height: isMobile ? 'auto' : '100%'
                   }}
                 >
                   <div style={{ padding: 12, borderBottom: '1px solid var(--color-rule)', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -994,7 +1012,9 @@ export default function InstagramDashboard({
                     flexDirection: 'column',
                     overflow: 'hidden',
                     border: '1px solid var(--color-rule)',
-                    minHeight: isMobile ? 'calc(100vh - 220px)' : 0
+                    minWidth: 0,
+                    minHeight: isMobile ? 'calc(100vh - 220px)' : 0,
+                    height: isMobile ? 'auto' : '100%'
                   }}
                 >
                   {!selectedConv ? (
@@ -1054,7 +1074,10 @@ export default function InstagramDashboard({
                       </div>
 
                       {/* Messages list */}
-                      <div style={{ flex: 1, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div
+                        ref={messagesContainerRef}
+                        style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}
+                      >
                         {loadingMsgs && (
                           <div style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--color-muted)' }}>
                             <Loader2 size={13} className="animate-spin" style={{ display: 'inline', marginRight: 6 }} />
@@ -1161,7 +1184,7 @@ export default function InstagramDashboard({
                           </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', minWidth: 0, width: '100%' }}>
                           <textarea
                             className="dusk-textarea"
                             rows={2}
@@ -1174,7 +1197,7 @@ export default function InstagramDashboard({
                                 handleSendDm();
                               }
                             }}
-                            style={{ fontSize: 13, minHeight: 44, maxHeight: 120, resize: 'none' }}
+                            style={{ flex: 1, minWidth: 0, fontSize: 13, minHeight: 42, maxHeight: 110, resize: 'none' }}
                           />
                           <button
                             type="button"
@@ -1224,16 +1247,19 @@ export default function InstagramDashboard({
               style={{
                 display: 'grid',
                 gridTemplateColumns: !isMobile && commentSaleContext && !isNarrowDesktop
-                  ? 'minmax(0, 1fr) 370px'
-                  : '1fr',
-                gap: 14,
-                alignItems: 'start'
+                  ? 'minmax(0, 1fr) minmax(355px, 405px)'
+                  : 'minmax(0, 1fr)',
+                gap: 12,
+                alignItems: 'start',
+                width: '100%',
+                maxWidth: '100%',
+                minWidth: 0
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%', maxWidth: '100%', minWidth: 0 }}>
                 {/* Filters + Media Strip */}
-                <div className="dusk-panel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div className="hide-scrollbar" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', overflowX: 'auto' }}>
+                <div className="dusk-panel" style={{ padding: 11, display: 'flex', flexDirection: 'column', gap: 9, width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden' }}>
+                  <div className="hide-scrollbar" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', overflowX: 'auto', minWidth: 0, maxWidth: '100%' }}>
                     {[
                       { id: 'all', label: `Всі (${comments.length})` },
                       { id: 'unanswered', label: `Без відповіді (${unansweredCommentsCount})` },
@@ -1252,7 +1278,7 @@ export default function InstagramDashboard({
                   </div>
 
                   {mediaList.length > 0 && (
-                    <div className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', flexWrap: 'nowrap', paddingBottom: 2 }}>
+                    <div className="hide-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', flexWrap: 'nowrap', paddingBottom: 2, minWidth: 0, maxWidth: '100%' }}>
                       <button
                         type="button"
                         className={`dusk-facet-pill ${!selectedMediaId ? 'is-active' : ''}`}
@@ -1310,7 +1336,7 @@ export default function InstagramDashboard({
                     Коментарів за цим фільтром немає
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%', maxWidth: '100%', minWidth: 0 }}>
                     {filteredComments.map((c) => {
                       const actionHere = activeCommentAction?.id === c.id ? activeCommentAction : null;
                       return (
@@ -1318,16 +1344,21 @@ export default function InstagramDashboard({
                           key={c.id}
                           className="dusk-panel"
                           style={{
-                            padding: isMobile ? 13 : 16,
+                            padding: isMobile ? 12 : 14,
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: 10,
+                            gap: 9,
+                            width: '100%',
+                            maxWidth: '100%',
+                            minWidth: 0,
+                            boxSizing: 'border-box',
+                            overflow: 'hidden',
                             border: `1px solid ${!c.isRepliedByUs ? 'var(--color-accent-2-border)' : 'var(--color-rule)'}`
                           }}
                         >
                           {/* Top row: post preview + status */}
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
                               {c.mediaThumbnail && (
                                 <img
                                   src={c.mediaThumbnail}
@@ -1335,7 +1366,7 @@ export default function InstagramDashboard({
                                   style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: '1px solid var(--color-rule)' }}
                                 />
                               )}
-                              <div style={{ minWidth: 0 }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-ink)' }}>
                                     @{c.username}
@@ -1353,7 +1384,7 @@ export default function InstagramDashboard({
                                     </span>
                                   )}
                                 </div>
-                                <div style={{ fontSize: 11.5, color: 'var(--color-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: isMobile ? 220 : 480 }}>
+                                <div style={{ fontSize: 11.5, color: 'var(--color-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
                                   {c.mediaCaption || 'Публікація Instagram'}
                                 </div>
                               </div>
@@ -1482,14 +1513,14 @@ export default function InstagramDashboard({
                                     onSaveTemplates={saveQuickRepliesList}
                                     showToast={showToast}
                                   />
-                                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', minWidth: 0, width: '100%' }}>
                                     <textarea
                                       className="dusk-textarea"
                                       rows={2}
                                       placeholder="Введіть текст відповіді..."
                                       value={commentReplyDraft}
                                       onChange={(e) => setCommentReplyDraft(e.target.value)}
-                                      style={{ fontSize: 12.5, minHeight: 42, resize: 'none' }}
+                                      style={{ flex: 1, minWidth: 0, fontSize: 12.5, minHeight: 42, resize: 'none' }}
                                     />
                                     <button
                                       type="button"

@@ -127,7 +127,7 @@ export default function InstagramQuickRepliesBar({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', minWidth: 0, maxWidth: '100%' }}>
       <div
         className="hide-scrollbar"
         style={{
@@ -136,7 +136,9 @@ export default function InstagramQuickRepliesBar({
           gap: 6,
           flexWrap: 'nowrap',
           overflowX: 'auto',
-          paddingBottom: 2
+          paddingBottom: 2,
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         <span
