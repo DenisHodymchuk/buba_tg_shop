@@ -342,6 +342,10 @@ export function sanitizeIgConfigForClient(cfg, webhookMeta = null) {
   };
 }
 
+function sanitizeAccessToken(raw) {
+  return String(raw || '').replace(/[\s"']+/g, '').replace(/^Bearer/i, '');
+}
+
 function mapMetaError(errorObj, status) {
   const code = Number(errorObj?.code || 0);
   const subcode = Number(errorObj?.error_subcode || 0);
@@ -349,7 +353,13 @@ function mapMetaError(errorObj, status) {
   const lower = msg.toLowerCase();
 
   if (code === 190) {
-    return 'Токен доступу Meta недійсний або прострочений. Оновіть або перепідключіть токен у вкладці «Підключення».';
+    if (lower.includes('user access token')) {
+      return 'Потрібен User Access Token або прив’язаний Instagram на обраній Facebook-сторінці (Meta 190).';
+    }
+    if (lower.includes('malformed')) {
+      return 'Токен скопійовано неповністю або із зайвими символами. Скопіюйте його кнопкою копіювання в Graph API Explorer (Meta 190).';
+    }
+    return 'Токен доступу Meta недійсний або прострочений. Оновіть або перепідключіть токен у вкладці «Підключення».' + (msg ? ` (Meta 190: ${msg})` : '');
   }
   if (code === 10 && (subcode === 2534022 || lower.includes('allowed window') || lower.includes('24 hour'))) {
     return 'Минуло 24 години з останнього повідомлення клієнта. Meta забороняє писати в Direct поза 24-годинним вікном.';
@@ -388,7 +398,7 @@ export async function metaFetch(host, path, { accessToken, method = 'GET', param
 
   const headers = {};
   if (accessToken) {
-    headers['Authorization'] = `Bearer ${String(accessToken).trim()}`;
+    headers['Authorization'] = `Bearer ${sanitizeAccessToken(accessToken)}`;
   }
   if (body !== null && body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -416,17 +426,17 @@ export async function metaFetch(host, path, { accessToken, method = 'GET', param
 }
 
 function detectModeFromToken(token, requestedMode = 'auto') {
+  const clean = sanitizeAccessToken(token);
+  if (/^IG/i.test(clean)) return 'instagram_login';
+  if (/^EAA/i.test(clean)) return 'facebook_graph';
   if (requestedMode === 'instagram_login' || requestedMode === 'facebook_graph') {
     return requestedMode;
   }
-  const clean = String(token || '').trim();
-  if (/^IG/i.test(clean)) return 'instagram_login';
-  if (/^EAA/i.test(clean)) return 'facebook_graph';
   return 'auto';
 }
 
 export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', pageId = '', igAccountId = '' }) {
-  const token = String(accessToken || '').trim();
+  const token = sanitizeAccessToken(accessToken);
   if (!token) {
     throw new Error('Вставте Access Token від Meta або Instagram.');
   }
@@ -497,10 +507,12 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
     try {
       const me = await metaFetch('facebook', '/me', {
         accessToken: token,
-        params: { fields: 'id,name,instagram_business_account{id,username,name,profile_picture_url}' }
+        params: {
+          fields: 'id,name,category,instagram_business_account{id,username,name,profile_picture_url},connected_instagram_account{id,username,name,profile_picture_url}'
+        }
       });
-      if (me?.instagram_business_account?.id) {
-        const ig = me.instagram_business_account;
+      const ig = me?.instagram_business_account || me?.connected_instagram_account;
+      if (ig?.id) {
         return {
           apiMode: 'facebook_graph',
           accessToken: token,
@@ -513,7 +525,18 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
           pageName: String(me.name || '')
         };
       }
-    } catch {
+      if (me?.id && me?.category) {
+        throw new Error(
+          `Токен дійсний для Facebook-сторінки «${me.name || me.id}», але Meta не повернула прив’язаний Instagram-акаунт. Перевірте: 1) чи прив’язано Instagram (Бізнес або Автор) у налаштуваннях цієї Facebook-сторінки; 2) чи додано дозвіл instagram_basic при генерації токена.`
+        );
+      }
+    } catch (meErr) {
+      if (
+        (meErr?.metaCode === 190 && !String(meErr?.rawMessage || '').toLowerCase().includes('nonexisting field')) ||
+        String(meErr?.message || '').includes('Токен дійсний для Facebook-сторінки')
+      ) {
+        throw meErr;
+      }
       // might be a User token without page fields directly on /me
     }
 
@@ -521,16 +544,23 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
     const accountsRes = await metaFetch('facebook', '/me/accounts', {
       accessToken: token,
       params: {
-        fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}',
+        fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url},connected_instagram_account{id,username,name,profile_picture_url}',
         limit: '50'
       }
     });
 
-    const pagesWithIg = (Array.isArray(accountsRes?.data) ? accountsRes.data : []).filter(
-      (p) => p?.instagram_business_account?.id
+    const allPages = Array.isArray(accountsRes?.data) ? accountsRes.data : [];
+    const pagesWithIg = allPages.filter(
+      (p) => p?.instagram_business_account?.id || p?.connected_instagram_account?.id
     );
 
     if (pagesWithIg.length === 0) {
+      if (allPages.length > 0) {
+        const names = allPages.map((p) => `«${p.name || p.id}»`).join(', ');
+        throw new Error(
+          `Токен дійсний. Знайдено Facebook-сторінки: ${names}, але на жодній із них Meta не повернула прив’язаний Instagram-акаунт. Перевірте, що Instagram (Бізнес або Автор) прив’язано до сторінки та під час генерації токена надано дозвіл instagram_basic і доступ до потрібної сторінки.`
+        );
+      }
       throw new Error(
         'Не знайдено прив’язаного Instagram Business/Creator акаунта на жодній Facebook-сторінці. Переконайтеся, що акаунт переведено у професійний режим і пов’язано зі сторінкою Facebook (або використайте Instagram Login).'
       );
@@ -546,18 +576,21 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
     if (!chosen) {
       return {
         needsPageSelection: true,
-        pages: pagesWithIg.map((p) => ({
-          pageId: String(p.id),
-          pageName: String(p.name || ''),
-          igAccountId: String(p.instagram_business_account.id),
-          username: String(p.instagram_business_account.username || ''),
-          name: String(p.instagram_business_account.name || ''),
-          profilePictureUrl: String(p.instagram_business_account.profile_picture_url || '')
-        }))
+        pages: pagesWithIg.map((p) => {
+          const pageIg = p.instagram_business_account || p.connected_instagram_account;
+          return {
+            pageId: String(p.id),
+            pageName: String(p.name || ''),
+            igAccountId: String(pageIg.id),
+            username: String(pageIg.username || ''),
+            name: String(pageIg.name || ''),
+            profilePictureUrl: String(pageIg.profile_picture_url || '')
+          };
+        })
       };
     }
 
-    const ig = chosen.instagram_business_account;
+    const ig = chosen.instagram_business_account || chosen.connected_instagram_account;
     return {
       apiMode: 'facebook_graph',
       accessToken: String(chosen.access_token || token),
@@ -572,10 +605,24 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
   };
 
   if (detected === 'instagram_login') {
-    return tryInstagramLogin();
+    try {
+      return await tryInstagramLogin();
+    } catch (igErr) {
+      if (igErr?.metaCode === 190 && !/^IG/i.test(token)) {
+        return tryFacebookGraph();
+      }
+      throw igErr;
+    }
   }
   if (detected === 'facebook_graph') {
-    return tryFacebookGraph();
+    try {
+      return await tryFacebookGraph();
+    } catch (fbErr) {
+      if (fbErr?.metaCode === 190 && !/^EAA/i.test(token)) {
+        return tryInstagramLogin();
+      }
+      throw fbErr;
+    }
   }
 
   // Fallback auto-probe
