@@ -2623,9 +2623,12 @@ export default function InstagramQuickSalePanel({
       className="dusk-panel"
       style={{
         height: '100%',
+        maxHeight: '100%',
         minHeight: 0,
         minWidth: 0,
         maxWidth: '100%',
+        display: 'flex',
+        flexDirection: 'column',
         overflow: 'hidden',
         border: '1px solid var(--color-rule)'
       }}

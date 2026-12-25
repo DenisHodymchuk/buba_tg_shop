@@ -611,7 +611,8 @@ export default function InstagramDashboard({
         maxWidth: '100%',
         minWidth: 0,
         boxSizing: 'border-box',
-        height: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 'calc(100vh - 92px)' : 'auto',
+        height: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 'calc(100vh - 78px)' : 'auto',
+        minHeight: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 420 : 'auto',
         overflow: !isMobile && activeTab === 'dm' && isWorkspaceReady ? 'hidden' : 'visible'
       }}
     >
@@ -859,15 +860,16 @@ export default function InstagramDashboard({
                 gridTemplateColumns: isMobile
                   ? 'minmax(0, 1fr)'
                   : salePanelOpen && !isNarrowDesktop
-                    ? 'minmax(215px, 250px) minmax(0, 1fr) minmax(355px, 405px)'
-                    : 'minmax(220px, 265px) minmax(0, 1fr)',
+                    ? 'minmax(215px, 248px) minmax(0, 1fr) minmax(350px, 395px)'
+                    : 'minmax(220px, 260px) minmax(0, 1fr)',
+                gridTemplateRows: isMobile ? 'auto' : 'minmax(0, 1fr)',
                 gap: 10,
                 width: '100%',
                 maxWidth: '100%',
                 minWidth: 0,
-                minHeight: isMobile ? 480 : 420,
-                height: isMobile ? 'auto' : 'calc(100vh - 166px)',
-                overflow: 'hidden'
+                minHeight: isMobile ? 480 : 0,
+                maxHeight: isMobile ? 'none' : '100%',
+                overflow: isMobile ? 'visible' : 'hidden'
               }}
             >
               {/* Left Column: Conversation list */}
@@ -880,8 +882,9 @@ export default function InstagramDashboard({
                     overflow: 'hidden',
                     border: '1px solid var(--color-rule)',
                     minWidth: 0,
-                    minHeight: 0,
-                    height: isMobile ? 'auto' : '100%'
+                    minHeight: isMobile ? 420 : 0,
+                    height: isMobile ? 'auto' : '100%',
+                    maxHeight: isMobile ? 'none' : '100%'
                   }}
                 >
                   <div style={{ padding: 12, borderBottom: '1px solid var(--color-rule)', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -916,7 +919,7 @@ export default function InstagramDashboard({
                     </div>
                   </div>
 
-                  <div style={{ flex: 1, overflowY: 'auto', padding: 6, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 6, display: 'flex', flexDirection: 'column', gap: 3 }}>
                     {convError && (
                       <div style={{ padding: 12, fontSize: 12, color: 'var(--color-danger)', background: 'var(--color-danger-soft)', borderRadius: 9, margin: 4 }}>
                         {convError}
@@ -1014,7 +1017,8 @@ export default function InstagramDashboard({
                     border: '1px solid var(--color-rule)',
                     minWidth: 0,
                     minHeight: isMobile ? 'calc(100vh - 220px)' : 0,
-                    height: isMobile ? 'auto' : '100%'
+                    height: isMobile ? 'auto' : '100%',
+                    maxHeight: isMobile ? 'none' : '100%'
                   }}
                 >
                   {!selectedConv ? (
@@ -1554,7 +1558,19 @@ export default function InstagramDashboard({
 
               {/* Desktop Quick Sale Column for Comments */}
               {!isMobile && commentSaleContext && !isNarrowDesktop && (
-                <div style={{ position: 'sticky', top: 12, maxHeight: 'calc(100vh - 120px)', display: 'flex', flexDirection: 'column' }}>
+                <div
+                  style={{
+                    position: 'sticky',
+                    top: 0,
+                    height: 'calc(100vh - 140px)',
+                    minHeight: 420,
+                    maxHeight: 'calc(100vh - 140px)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minWidth: 0,
+                    overflow: 'hidden'
+                  }}
+                >
                   <InstagramQuickSalePanel
                     supabase={supabase}
                     products={products}

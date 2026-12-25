@@ -1972,7 +1972,7 @@ export default function AdminPanel() {
       )}
 
       {/* Main Content Area */}
-      <main style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-paper)' }}>
+      <main style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--color-paper)' }}>
         
         {/* Unified Dusk Top Utility Bar (Desktop) */}
         <header className="admin-main-header" style={{ height: 52, flexShrink: 0, display: isMobile ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', background: 'var(--color-paper)', borderBottom: '1px solid var(--color-rule)', zIndex: 40 }}>
@@ -2043,7 +2043,16 @@ export default function AdminPanel() {
           </div>
         </header>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: isMobile ? '12px 12px 92px 12px' : '20px 24px' }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            minWidth: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: isMobile ? '12px 12px 92px 12px' : (activeTab === 'instagram' ? '12px 16px' : '20px 24px')
+          }}
+        >
           {!supabase && (
             <div style={{ marginBottom: 16, padding: '12px 16px', background: 'rgba(248, 113, 113, 0.10)', border: '1px solid rgba(248, 113, 113, 0.25)', borderRadius: 10, color: 'var(--color-danger)', fontSize: 12.5, fontWeight: 500 }}>
               З'єднання з Supabase не встановлено. Перевірте налаштування в .env.local
