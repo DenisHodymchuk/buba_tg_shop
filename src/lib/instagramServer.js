@@ -599,28 +599,175 @@ export async function discoverInstagramAccount({ accessToken, apiMode = 'auto', 
     }
 
     // 3. Try /me/accounts (Facebook User token)
-    const accountsRes = await metaFetch('facebook', '/me/accounts', {
-      accessToken: token,
-      params: {
-        fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url},connected_instagram_account{id,username,name,profile_picture_url}',
-        limit: '50'
+    let allPages = [];
+    try {
+      const accountsRes = await metaFetch('facebook', '/me/accounts', {
+        accessToken: token,
+        params: {
+          fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url},connected_instagram_account{id,username,name,profile_picture_url}',
+          limit: '50'
+        }
+      });
+      allPages = Array.isArray(accountsRes?.data) ? accountsRes.data : [];
+    } catch (accErr) {
+      if (accErr?.metaCode === 190 && !String(accErr?.rawMessage || '').toLowerCase().includes('nonexisting field')) {
+        throw accErr;
       }
-    });
+      // Unified Login SUAT tokens may lack pages_show_list; proceed to Steps 4–6
+    }
 
-    const allPages = Array.isArray(accountsRes?.data) ? accountsRes.data : [];
     const pagesWithIg = allPages.filter(
       (p) => p?.instagram_business_account?.id || p?.connected_instagram_account?.id
     );
 
     if (pagesWithIg.length === 0) {
+      // 4. Unified Login SUAT: assigned Instagram accounts directly on System User
+      let igAccounts = [];
+      for (const edge of ['/me/assigned_instagram_accounts', '/me/instagram_accounts']) {
+        try {
+          const igRes = await metaFetch('facebook', edge, {
+            accessToken: token,
+            params: { fields: 'id,username,name,profile_picture_url', limit: '50' }
+          });
+          const found = (Array.isArray(igRes?.data) ? igRes.data : []).filter((a) => a?.id);
+          if (found.length > 0) {
+            igAccounts = found;
+            break;
+          }
+        } catch {
+          // try next edge
+        }
+      }
+
+      if (igAccounts.length > 0) {
+        const chosenIg = igAccountId
+          ? igAccounts.find((a) => String(a.id) === String(igAccountId))
+          : igAccounts.length === 1
+            ? igAccounts[0]
+            : null;
+
+        if (chosenIg) {
+          return {
+            apiMode: 'facebook_graph',
+            accessToken: token,
+            igAccountId: String(chosenIg.id),
+            igAppScopedId: '',
+            username: String(chosenIg.username || ''),
+            name: String(chosenIg.name || chosenIg.username || ''),
+            profilePictureUrl: String(chosenIg.profile_picture_url || ''),
+            pageId: '',
+            pageName: ''
+          };
+        }
+
+        return {
+          needsPageSelection: true,
+          pages: igAccounts.map((ig) => ({
+            pageId: '',
+            pageName: 'Instagram Unified Login',
+            igAccountId: String(ig.id),
+            username: String(ig.username || ''),
+            name: String(ig.name || ''),
+            profilePictureUrl: String(ig.profile_picture_url || '')
+          }))
+        };
+      }
+
+      // 5. Fallback: inspect debug_token granular_scopes target_ids
+      try {
+        const dbg = await metaFetch('facebook', '/debug_token', {
+          accessToken: token,
+          params: { input_token: token }
+        });
+        const granular = Array.isArray(dbg?.data?.granular_scopes) ? dbg.data.granular_scopes : [];
+        const priorityScopes = [
+          'instagram_basic',
+          'instagram_manage_messages',
+          'instagram_manage_comments',
+          'instagram_content_publish'
+        ];
+        const orderedScopes = [
+          ...priorityScopes.map((s) => granular.find((g) => g?.scope === s)).filter(Boolean),
+          ...granular.filter((g) => g && !priorityScopes.includes(g.scope))
+        ];
+        const targetIds = [];
+        for (const g of orderedScopes) {
+          if (Array.isArray(g?.target_ids)) {
+            for (const tid of g.target_ids) {
+              const cleanTid = String(tid || '').trim();
+              if (cleanTid && !targetIds.includes(cleanTid)) targetIds.push(cleanTid);
+            }
+          }
+        }
+
+        for (const tid of targetIds.slice(0, 10)) {
+          try {
+            const directIg = await metaFetch('facebook', `/${encodeURIComponent(tid)}`, {
+              accessToken: token,
+              params: { fields: 'id,username,name,profile_picture_url' }
+            });
+            if (directIg?.id && directIg?.username) {
+              return {
+                apiMode: 'facebook_graph',
+                accessToken: token,
+                igAccountId: String(directIg.id),
+                igAppScopedId: '',
+                username: String(directIg.username || ''),
+                name: String(directIg.name || directIg.username || ''),
+                profilePictureUrl: String(directIg.profile_picture_url || ''),
+                pageId: '',
+                pageName: ''
+              };
+            }
+          } catch {
+            // might be a Facebook Page ID instead of IG ID
+          }
+
+          try {
+            const pageObj = await metaFetch('facebook', `/${encodeURIComponent(tid)}`, {
+              accessToken: token,
+              params: {
+                fields: 'id,name,instagram_business_account{id,username,name,profile_picture_url},connected_instagram_account{id,username,name,profile_picture_url}'
+              }
+            });
+            const linkedIg = pageObj?.instagram_business_account || pageObj?.connected_instagram_account;
+            if (linkedIg?.id) {
+              return {
+                apiMode: 'facebook_graph',
+                accessToken: token,
+                igAccountId: String(linkedIg.id),
+                igAppScopedId: '',
+                username: String(linkedIg.username || ''),
+                name: String(linkedIg.name || linkedIg.username || ''),
+                profilePictureUrl: String(linkedIg.profile_picture_url || ''),
+                pageId: String(pageObj.id || ''),
+                pageName: String(pageObj.name || '')
+              };
+            }
+          } catch {
+            // continue to next candidate ID
+          }
+        }
+      } catch {
+        // continue to graph.instagram.com fallback
+      }
+
+      // 6. Fallback: try graph.instagram.com/me directly (in case token works there)
+      try {
+        return await tryInstagramLogin();
+      } catch {
+        // continue to final error
+      }
+
+      // 7. Helpful error
       if (allPages.length > 0) {
         const names = allPages.map((p) => `«${p.name || p.id}»`).join(', ');
         throw new Error(
-          `Токен дійсний. Знайдено Facebook-сторінки: ${names}, але на жодній із них Meta не повернула прив’язаний Instagram-акаунт. Перевірте, що Instagram (Бізнес або Автор) прив’язано до сторінки та під час генерації токена надано дозвіл instagram_basic і доступ до потрібної сторінки.`
+          `Токен дійсний. Знайдено Facebook-сторінки: ${names}, але на жодній із них Meta не повернула прив’язаний Instagram-акаунт. Перевірте, що Instagram (Бізнес або Автор) прив’язано до сторінки та надано дозвіл instagram_basic (або вкажіть IG Account ID у розділі «Додатково»).`
         );
       }
       throw new Error(
-        'Не знайдено прив’язаного Instagram Business/Creator акаунта на жодній Facebook-сторінці. Переконайтеся, що акаунт переведено у професійний режим і пов’язано зі сторінкою Facebook (або використайте Instagram Login).'
+        'Не знайдено прив’язаного Instagram Business/Creator акаунта на жодній Facebook-сторінці або в Unified Login. Переконайтеся, що акаунт переведено у професійний режим, або вкажіть IG Account ID вручну в розділі «Додатково».'
       );
     }
 
@@ -724,7 +871,7 @@ export async function refreshInstagramLoginToken(accessToken) {
 export async function testInstagramCapabilities(cfg) {
   const host = getHostForMode(cfg.apiMode);
   const profilePath = cfg.apiMode === 'facebook_graph' && cfg.igAccountId ? `/${cfg.igAccountId}` : '/me';
-  const convNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
+  const primaryConvNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || cfg.pageId || 'me') : 'me';
   const mediaNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || 'me') : 'me';
 
   const result = {
@@ -744,13 +891,31 @@ export async function testInstagramCapabilities(cfg) {
   }
 
   try {
-    await metaFetch(host, `/${convNode}/conversations`, {
+    await metaFetch(host, `/${primaryConvNode}/conversations`, {
       accessToken: cfg.accessToken,
       params: { platform: 'instagram', limit: '1', fields: 'id' }
     });
     result.messages.ok = true;
   } catch (err) {
-    result.messages.error = err.message;
+    if (
+      cfg.apiMode === 'facebook_graph' &&
+      err?.metaCode === 100 &&
+      cfg.igAccountId &&
+      cfg.pageId &&
+      String(cfg.igAccountId) !== String(cfg.pageId)
+    ) {
+      try {
+        await metaFetch(host, `/${cfg.pageId}/conversations`, {
+          accessToken: cfg.accessToken,
+          params: { platform: 'instagram', limit: '1', fields: 'id' }
+        });
+        result.messages.ok = true;
+      } catch (fbErr) {
+        result.messages.error = fbErr.message;
+      }
+    } else {
+      result.messages.error = err.message;
+    }
   }
 
   try {
@@ -903,17 +1068,36 @@ export async function fetchConversations(cfg, { limit = 20, after = '', fresh = 
   }
 
   const host = getHostForMode(cfg.apiMode);
-  const convNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
+  const primaryConvNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || cfg.pageId || 'me') : 'me';
+  const convParams = {
+    platform: 'instagram',
+    limit: String(limit),
+    after: after || undefined,
+    fields: 'id,updated_time,participants,messages.limit(3){id,message,from,created_time}'
+  };
 
-  const res = await metaFetch(host, `/${convNode}/conversations`, {
-    accessToken: cfg.accessToken,
-    params: {
-      platform: 'instagram',
-      limit: String(limit),
-      after: after || undefined,
-      fields: 'id,updated_time,participants,messages.limit(3){id,message,from,created_time}'
+  let res;
+  try {
+    res = await metaFetch(host, `/${primaryConvNode}/conversations`, {
+      accessToken: cfg.accessToken,
+      params: convParams
+    });
+  } catch (err) {
+    if (
+      cfg.apiMode === 'facebook_graph' &&
+      err?.metaCode === 100 &&
+      cfg.igAccountId &&
+      cfg.pageId &&
+      String(cfg.igAccountId) !== String(cfg.pageId)
+    ) {
+      res = await metaFetch(host, `/${cfg.pageId}/conversations`, {
+        accessToken: cfg.accessToken,
+        params: convParams
+      });
+    } else {
+      throw err;
     }
-  });
+  }
 
   const rawList = Array.isArray(res?.data) ? res.data : [];
   const conversations = rawList.map((conv) => {

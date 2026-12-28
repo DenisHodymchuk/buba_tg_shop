@@ -68,7 +68,7 @@ export default function InstagramSetupPanel({
     }
   };
 
-  const handleConnect = async (overridePageId = '') => {
+  const handleConnect = async (overridePageId = '', overrideIgAccountId = '') => {
     if (!accessToken.trim()) {
       showToast?.('Вставте Access Token від Meta / Instagram', 'error');
       return;
@@ -82,7 +82,7 @@ export default function InstagramSetupPanel({
           action: 'connect',
           apiMode,
           accessToken: accessToken.trim(),
-          igAccountId: igAccountId.trim(),
+          igAccountId: overrideIgAccountId || igAccountId.trim(),
           pageId: overridePageId || pageId.trim(),
           appSecret: appSecret.trim() || undefined
         })
@@ -373,7 +373,11 @@ export default function InstagramSetupPanel({
                       @{account.username || 'instagram_account'}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 2, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span>{configState.apiMode === 'facebook_graph' ? 'Facebook Page API' : 'Instagram Login API'}</span>
+                      <span>
+                        {configState.apiMode === 'facebook_graph'
+                          ? (account.pageName ? 'Facebook Page API' : 'Meta Unified API')
+                          : 'Instagram Login API'}
+                      </span>
                       {account.pageName && <span>· {account.pageName}</span>}
                       <span className="dusk-num">· Токен: {configState.maskedToken}</span>
                     </div>
@@ -644,10 +648,10 @@ export default function InstagramSetupPanel({
                     </div>
                     {pagesToPick.map((p) => (
                       <button
-                        key={p.pageId}
+                        key={p.pageId || p.igAccountId}
                         type="button"
                         className="dusk-btn dusk-btn--ghost"
-                        onClick={() => handleConnect(p.pageId)}
+                        onClick={() => handleConnect(p.pageId || '', p.igAccountId || '')}
                         style={{ justifyContent: 'space-between', height: 42 }}
                       >
                         <span style={{ fontWeight: 600 }}>@{p.username}</span>
