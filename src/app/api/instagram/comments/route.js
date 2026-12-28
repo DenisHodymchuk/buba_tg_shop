@@ -22,8 +22,9 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const mediaId = searchParams.get('mediaId') || '';
     const mediaLimit = Math.min(40, Math.max(5, Number(searchParams.get('limit')) || 20));
+    const fresh = searchParams.get('fresh') === '1';
 
-    const data = await fetchMediaAndComments(cfg, { mediaLimit, mediaId });
+    const data = await fetchMediaAndComments(cfg, { mediaLimit, mediaId, fresh });
     return NextResponse.json({
       ok: true,
       connected: true,

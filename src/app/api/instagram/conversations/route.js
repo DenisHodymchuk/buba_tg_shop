@@ -33,9 +33,10 @@ export async function GET(req) {
       });
     }
 
-    const limit = Math.min(50, Math.max(5, Number(searchParams.get('limit')) || 25));
+    const limit = Math.min(50, Math.max(5, Number(searchParams.get('limit')) || 20));
     const after = searchParams.get('after') || '';
-    const data = await fetchConversations(cfg, { limit, after });
+    const fresh = searchParams.get('fresh') === '1';
+    const data = await fetchConversations(cfg, { limit, after, fresh });
 
     return NextResponse.json({
       ok: true,

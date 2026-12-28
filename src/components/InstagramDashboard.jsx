@@ -19,6 +19,53 @@ import {
 } from '@/lib/instagramDemoData';
 
 const SEEN_STORAGE_KEY = 'ig_seen_state';
+const CACHE_STORAGE_KEY = 'ig_workspace_cache_v1';
+const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const THREAD_CACHE_TTL_MS = 20_000;
+const COMMENTS_STALE_MS = 45_000;
+
+function readWorkspaceCache() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed.ts || Date.now() - Number(parsed.ts) > CACHE_MAX_AGE_MS) {
+      localStorage.removeItem(CACHE_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeWorkspaceCache(patch = {}) {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = readWorkspaceCache() || {};
+    const next = { ...existing, ...patch, ts: Date.now() };
+    if (Array.isArray(next.conversations)) {
+      next.conversations = next.conversations.slice(0, 25).map((c) => ({
+        ...c,
+        messages: Array.isArray(c.messages) ? c.messages.slice(-30) : []
+      }));
+    }
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearWorkspaceCache() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(CACHE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 function formatShortTime(iso) {
   if (!iso) return '';
@@ -29,6 +76,19 @@ function formatShortTime(iso) {
     return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
   }
   return d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+}
+
+function formatMessageTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const hm = d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) {
+    return hm;
+  }
+  const dm = d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
+  return `${dm}, ${hm}`;
 }
 
 function getInitials(name = '') {
@@ -69,7 +129,9 @@ export default function InstagramDashboard({
 
   const [quickReplies, setQuickReplies] = useState([]);
   const [conversations, setConversations] = useState([]);
+  const [convPaging, setConvPaging] = useState({ nextAfter: null, hasNext: false });
   const [loadingConvs, setLoadingConvs] = useState(false);
+  const [loadingMoreConvs, setLoadingMoreConvs] = useState(false);
   const [convError, setConvError] = useState(null);
   const [selectedConvId, setSelectedConvId] = useState(null);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -88,6 +150,7 @@ export default function InstagramDashboard({
   // Composer states
   const [dmDraft, setDmDraft] = useState('');
   const [sendingDm, setSendingDm] = useState(false);
+  const [dmSendError, setDmSendError] = useState(null);
   const [activeCommentAction, setActiveCommentAction] = useState(null); // { id, mode: 'public' | 'private' }
   const [commentReplyDraft, setCommentReplyDraft] = useState('');
   const [sendingCommentReply, setSendingCommentReply] = useState(false);
@@ -99,10 +162,31 @@ export default function InstagramDashboard({
   const [commentSaleContext, setCommentSaleContext] = useState(null);
   const [aiSeedRequest, setAiSeedRequest] = useState(null);
 
-  // Unread tracking
+  // Unread tracking & caches
   const [seenMap, setSeenMap] = useState({});
   const didInitialTabRef = useRef(false);
+  const didBootstrapRef = useRef(false);
   const messagesContainerRef = useRef(null);
+  const threadCacheRef = useRef(new Map());
+  const selectedConvIdRef = useRef(null);
+  const demoModeRef = useRef(false);
+  const configConnectedRef = useRef(false);
+  const commentsLoadedRef = useRef(false);
+  const lastCommentsFetchRef = useRef(0);
+  const commentsCountRef = useRef(0);
+
+  useEffect(() => {
+    selectedConvIdRef.current = selectedConvId;
+  }, [selectedConvId]);
+  useEffect(() => {
+    demoModeRef.current = demoMode;
+  }, [demoMode]);
+  useEffect(() => {
+    configConnectedRef.current = Boolean(configState.connected);
+  }, [configState.connected]);
+  useEffect(() => {
+    commentsCountRef.current = comments.length;
+  }, [comments.length]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -127,12 +211,222 @@ export default function InstagramDashboard({
     });
   }, []);
 
+  const loadFullConversation = useCallback(async (convId, { silent = false, force = false } = {}) => {
+    if (!convId || demoModeRef.current) return;
+
+    const cached = threadCacheRef.current.get(convId);
+    if (!force && cached && Date.now() - cached.fetchedAt < THREAD_CACHE_TTL_MS) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                messages: cached.messages,
+                fullLoaded: true,
+                within24h: cached.within24h ?? c.within24h,
+                hoursLeft24h: cached.hoursLeft24h !== undefined ? cached.hoursLeft24h : c.hoursLeft24h,
+                lastCustomerMessageAt: cached.lastCustomerMessageAt !== undefined ? cached.lastCustomerMessageAt : c.lastCustomerMessageAt,
+                windowKnown: cached.windowKnown ?? true,
+                lastMessage: cached.messages[cached.messages.length - 1] || c.lastMessage
+              }
+            : c
+        )
+      );
+      return;
+    }
+
+    if (!silent) setLoadingMsgs(true);
+    try {
+      const res = await fetch(`/api/instagram/conversations?conversationId=${encodeURIComponent(convId)}`, {
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data?.messages)) {
+        const entry = {
+          fetchedAt: Date.now(),
+          messages: data.messages,
+          within24h: data.within24h,
+          hoursLeft24h: data.hoursLeft24h,
+          lastCustomerMessageAt: data.lastCustomerMessageAt ?? null,
+          windowKnown: data.windowKnown ?? true
+        };
+        threadCacheRef.current.set(convId, entry);
+        setConversations((prev) => {
+          const next = prev.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  messages: data.messages,
+                  fullLoaded: true,
+                  within24h: data.within24h ?? c.within24h,
+                  hoursLeft24h: data.hoursLeft24h !== undefined ? data.hoursLeft24h : c.hoursLeft24h,
+                  lastCustomerMessageAt: data.lastCustomerMessageAt !== undefined ? data.lastCustomerMessageAt : c.lastCustomerMessageAt,
+                  windowKnown: data.windowKnown ?? true,
+                  lastMessage: data.messages[data.messages.length - 1] || c.lastMessage
+                }
+              : c
+          );
+          writeWorkspaceCache({ conversations: next });
+          return next;
+        });
+      }
+    } catch {
+      // keep preview messages
+    } finally {
+      if (!silent) setLoadingMsgs(false);
+    }
+  }, []);
+
+  const fetchConversationsList = useCallback(async ({ silent = false, fresh = false, appendAfter = '' } = {}) => {
+    if (demoModeRef.current) {
+      setConversations((prev) => (prev.length ? prev : DEMO_CONVERSATIONS));
+      setConvError(null);
+      return { ok: true, connected: false, demo: true };
+    }
+
+    const isAppend = Boolean(appendAfter);
+    if (isAppend) {
+      setLoadingMoreConvs(true);
+    } else if (!silent) {
+      setLoadingConvs(true);
+    }
+    if (!isAppend) setConvError(null);
+
+    try {
+      const qs = new URLSearchParams();
+      if (fresh) qs.set('fresh', '1');
+      if (appendAfter) qs.set('after', appendAfter);
+      const url = `/api/instagram/conversations${qs.toString() ? `?${qs.toString()}` : ''}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        setConvError(data?.error || 'Помилка завантаження Direct');
+        return { ok: false, connected: configConnectedRef.current };
+      }
+
+      if (data.connected === false) {
+        setConversations([]);
+        setConvPaging({ nextAfter: null, hasNext: false });
+        return { ok: true, connected: false };
+      }
+
+      const incoming = Array.isArray(data.conversations) ? data.conversations : [];
+      if (data.paging) {
+        setConvPaging({
+          nextAfter: data.paging.nextAfter || null,
+          hasNext: Boolean(data.paging.hasNext && data.paging.nextAfter)
+        });
+      }
+
+      let activeThreadNeedsReload = null;
+      setConversations((prev) => {
+        let nextList;
+        if (isAppend) {
+          const seenIds = new Set(prev.map((c) => c.id));
+          nextList = [...prev, ...incoming.filter((c) => !seenIds.has(c.id))];
+        } else {
+          const prevMap = new Map(prev.map((c) => [c.id, c]));
+          nextList = incoming.map((inc) => {
+            const old = prevMap.get(inc.id);
+            if (!old) return inc;
+            const sameLatest = Boolean(old.lastMessage?.id && inc.lastMessage?.id && old.lastMessage.id === inc.lastMessage.id);
+            if (old.fullLoaded && sameLatest) {
+              return {
+                ...inc,
+                messages: old.messages,
+                fullLoaded: true,
+                within24h: old.within24h,
+                hoursLeft24h: old.hoursLeft24h,
+                lastCustomerMessageAt: old.lastCustomerMessageAt,
+                windowKnown: old.windowKnown
+              };
+            }
+            if (inc.id === selectedConvIdRef.current && old.fullLoaded && !sameLatest) {
+              activeThreadNeedsReload = inc.id;
+              return {
+                ...inc,
+                messages: old.messages,
+                fullLoaded: false
+              };
+            }
+            return inc;
+          });
+        }
+        if (!isAppend) {
+          writeWorkspaceCache({ conversations: nextList });
+        }
+        return nextList;
+      });
+
+      if (activeThreadNeedsReload) {
+        loadFullConversation(activeThreadNeedsReload, { silent: true, force: true });
+      }
+
+      return { ok: true, connected: true };
+    } catch {
+      setConvError('Не вдалося зв’язатися з сервером');
+      return { ok: false, connected: configConnectedRef.current };
+    } finally {
+      if (isAppend) {
+        setLoadingMoreConvs(false);
+      } else if (!silent) {
+        setLoadingConvs(false);
+      }
+    }
+  }, [loadFullConversation]);
+
+  const fetchCommentsList = useCallback(async ({ silent = false, fresh = false } = {}) => {
+    if (demoModeRef.current) {
+      setMediaList((prev) => (prev.length ? prev : DEMO_MEDIA));
+      setComments((prev) => (prev.length ? prev : DEMO_COMMENTS));
+      setCommentsError(null);
+      return;
+    }
+    if (!silent) setLoadingComments(true);
+    setCommentsError(null);
+    try {
+      const qs = fresh ? '?fresh=1' : '';
+      const res = await fetch(`/api/instagram/comments${qs}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        setCommentsError(data?.error || 'Помилка завантаження коментарів');
+        return;
+      }
+      if (data.connected === false) {
+        setMediaList([]);
+        setComments([]);
+        return;
+      }
+      const nextMedia = Array.isArray(data.media) ? data.media : [];
+      const nextComments = Array.isArray(data.comments) ? data.comments : [];
+      setMediaList(nextMedia);
+      setComments(nextComments);
+      commentsLoadedRef.current = true;
+      lastCommentsFetchRef.current = Date.now();
+      writeWorkspaceCache({ mediaList: nextMedia, comments: nextComments });
+    } catch {
+      setCommentsError('Не вдалося зв’язатися з сервером');
+    } finally {
+      if (!silent) setLoadingComments(false);
+    }
+  }, []);
+
   const loadConfig = useCallback(async (forceOpenWorkspace = false) => {
     try {
       const res = await fetch('/api/instagram/config', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok) {
         setConfigState(data);
+        if (data.connected) {
+          writeWorkspaceCache({ configState: data });
+        } else {
+          clearWorkspaceCache();
+          commentsLoadedRef.current = false;
+          threadCacheRef.current.clear();
+          setConversations([]);
+          setMediaList([]);
+          setComments([]);
+        }
         if (!didInitialTabRef.current || forceOpenWorkspace) {
           didInitialTabRef.current = true;
           if (data.connected) {
@@ -142,13 +436,17 @@ export default function InstagramDashboard({
             setActiveTab('setup');
           }
         }
+        if (forceOpenWorkspace && data.connected) {
+          fetchConversationsList({ silent: false, fresh: true });
+          fetchCommentsList({ silent: true, fresh: true });
+        }
       }
     } catch {
       // ignore transient errors
     } finally {
       setLoadingConfig(false);
     }
-  }, []);
+  }, [fetchConversationsList, fetchCommentsList]);
 
   const loadQuickReplies = useCallback(async () => {
     try {
@@ -156,6 +454,7 @@ export default function InstagramDashboard({
       const data = await res.json();
       if (res.ok && Array.isArray(data?.templates)) {
         setQuickReplies(data.templates);
+        writeWorkspaceCache({ quickReplies: data.templates });
       }
     } catch {
       // ignore
@@ -165,6 +464,7 @@ export default function InstagramDashboard({
   const saveQuickRepliesList = useCallback(async (nextList, alreadySaved = false) => {
     if (alreadySaved) {
       setQuickReplies(nextList);
+      writeWorkspaceCache({ quickReplies: nextList });
       return;
     }
     try {
@@ -176,6 +476,7 @@ export default function InstagramDashboard({
       const data = await res.json();
       if (res.ok && Array.isArray(data?.templates)) {
         setQuickReplies(data.templates);
+        writeWorkspaceCache({ quickReplies: data.templates });
         showToast?.('Шаблони відповідей збережено', 'success');
       } else {
         showToast?.(data?.error || 'Не вдалося зберегти шаблони', 'error');
@@ -185,89 +486,73 @@ export default function InstagramDashboard({
     }
   }, [showToast]);
 
-  const fetchConversationsList = useCallback(async (silent = false) => {
-    if (demoMode) {
-      setConversations((prev) => (prev.length ? prev : DEMO_CONVERSATIONS));
-      setConvError(null);
-      return;
-    }
-    if (!configState.connected) {
-      setConversations([]);
-      return;
-    }
-    if (!silent) setLoadingConvs(true);
-    setConvError(null);
-    try {
-      const res = await fetch('/api/instagram/conversations', { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok || data.ok === false) {
-        setConvError(data?.error || 'Помилка завантаження Direct');
-        return;
-      }
-      setConversations(Array.isArray(data.conversations) ? data.conversations : []);
-    } catch {
-      setConvError('Не вдалося зв’язатися з сервером');
-    } finally {
-      if (!silent) setLoadingConvs(false);
-    }
-  }, [demoMode, configState.connected]);
-
-  const fetchCommentsList = useCallback(async (silent = false) => {
-    if (demoMode) {
-      setMediaList((prev) => (prev.length ? prev : DEMO_MEDIA));
-      setComments((prev) => (prev.length ? prev : DEMO_COMMENTS));
-      setCommentsError(null);
-      return;
-    }
-    if (!configState.connected) {
-      setMediaList([]);
-      setComments([]);
-      return;
-    }
-    if (!silent) setLoadingComments(true);
-    setCommentsError(null);
-    try {
-      const res = await fetch('/api/instagram/comments', { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok || data.ok === false) {
-        setCommentsError(data?.error || 'Помилка завантаження коментарів');
-        return;
-      }
-      setMediaList(Array.isArray(data.media) ? data.media : []);
-      setComments(Array.isArray(data.comments) ? data.comments : []);
-    } catch {
-      setCommentsError('Не вдалося зв’язатися з сервером');
-    } finally {
-      if (!silent) setLoadingComments(false);
-    }
-  }, [demoMode, configState.connected]);
-
+  // Mount: hydrate instant SWR cache & launch config + quick replies + conversations in parallel (no waterfall!)
   useEffect(() => {
-    loadConfig();
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
+
+    const cached = readWorkspaceCache();
+    let hasCachedConnected = false;
+    if (cached) {
+      if (cached.configState?.connected) {
+        hasCachedConnected = true;
+        setConfigState(cached.configState);
+        setLoadingConfig(false);
+        didInitialTabRef.current = true;
+        setActiveTab('dm');
+      }
+      if (Array.isArray(cached.quickReplies) && cached.quickReplies.length > 0) {
+        setQuickReplies(cached.quickReplies);
+      }
+      if (Array.isArray(cached.conversations) && cached.conversations.length > 0) {
+        setConversations(cached.conversations);
+      }
+      if (Array.isArray(cached.mediaList)) {
+        setMediaList(cached.mediaList);
+      }
+      if (Array.isArray(cached.comments) && cached.comments.length > 0) {
+        setComments(cached.comments);
+        commentsLoadedRef.current = true;
+      }
+    }
+
+    loadConfig(false);
     loadQuickReplies();
-  }, [loadConfig, loadQuickReplies]);
+    fetchConversationsList({ silent: hasCachedConnected || Boolean(cached?.conversations?.length) }).then((res) => {
+      if (res?.connected && !commentsLoadedRef.current) {
+        fetchCommentsList({ silent: true });
+      } else if (res?.connected) {
+        // Refresh cached comments quietly in background after Direct finishes
+        fetchCommentsList({ silent: true });
+      }
+    });
+  }, [loadConfig, loadQuickReplies, fetchConversationsList, fetchCommentsList]);
 
+  // Lazy-load / refresh comments when switching to the Comments tab
   useEffect(() => {
-    if (loadingConfig) return;
-    if (configState.connected || demoMode) {
-      fetchConversationsList(false);
-      fetchCommentsList(false);
+    if (activeTab !== 'comments' || demoMode || !configState.connected) return;
+    if (!commentsLoadedRef.current || Date.now() - lastCommentsFetchRef.current > COMMENTS_STALE_MS) {
+      fetchCommentsList({ silent: commentsCountRef.current > 0 });
     }
-  }, [loadingConfig, configState.connected, demoMode, fetchConversationsList, fetchCommentsList]);
+  }, [activeTab, demoMode, configState.connected, fetchCommentsList]);
 
-  // 30-second gentle background polling when connected & visible
+  // 30-second gentle background polling — ONLY active tab!
   useEffect(() => {
     if (!configState.connected || demoMode) return;
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      fetchConversationsList(true);
-      fetchCommentsList(true);
+      if (activeTab === 'dm') {
+        fetchConversationsList({ silent: true });
+      } else if (activeTab === 'comments') {
+        fetchCommentsList({ silent: true });
+      }
     }, 30000);
     return () => clearInterval(id);
-  }, [configState.connected, demoMode, fetchConversationsList, fetchCommentsList]);
+  }, [configState.connected, demoMode, activeTab, fetchConversationsList, fetchCommentsList]);
 
   const handleEnableDemoMode = (enable) => {
     setDemoMode(enable);
+    setDmSendError(null);
     if (enable) {
       setConversations(DEMO_CONVERSATIONS);
       setMediaList(DEMO_MEDIA);
@@ -276,54 +561,39 @@ export default function InstagramDashboard({
       setActiveTab('dm');
       showToast?.('Демо-режим увімкнено', 'info');
     } else {
+      threadCacheRef.current.clear();
       setConversations([]);
       setMediaList([]);
       setComments([]);
       setSelectedConvId(null);
-      if (!configState.connected) setActiveTab('setup');
+      if (configState.connected) {
+        fetchConversationsList({ silent: false, fresh: true });
+      } else {
+        setActiveTab('setup');
+      }
     }
   };
 
-  // Auto-select first conversation on desktop when loaded
+  // Auto-select first conversation on desktop when loaded and pull its full history if partial
   useEffect(() => {
     if (!isMobile && !selectedConvId && conversations.length > 0 && activeTab === 'dm') {
-      setSelectedConvId(conversations[0].id);
+      const first = conversations[0];
+      setSelectedConvId(first.id);
+      if (!demoMode && configState.connected && !first.fullLoaded) {
+        loadFullConversation(first.id, { silent: (first.messages?.length || 0) > 0 });
+      }
     }
-  }, [isMobile, selectedConvId, conversations, activeTab]);
+  }, [isMobile, selectedConvId, conversations, activeTab, demoMode, configState.connected, loadFullConversation]);
 
   // Load full thread messages when selecting a real conversation
-  const handleSelectConversation = async (conv) => {
+  const handleSelectConversation = (conv) => {
     setSelectedConvId(conv.id);
+    setDmSendError(null);
     setCommentSaleContext(null);
     markConvSeen(conv.id, conv.updatedTime);
 
     if (demoMode || !configState.connected) return;
-    setLoadingMsgs(true);
-    try {
-      const res = await fetch(`/api/instagram/conversations?conversationId=${encodeURIComponent(conv.id)}`, {
-        cache: 'no-store'
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data?.messages)) {
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === conv.id
-              ? {
-                  ...c,
-                  messages: data.messages,
-                  within24h: data.within24h ?? c.within24h,
-                  hoursLeft24h: data.hoursLeft24h ?? c.hoursLeft24h,
-                  lastMessage: data.messages[data.messages.length - 1] || c.lastMessage
-                }
-              : c
-          )
-        );
-      }
-    } catch {
-      // keep preview messages
-    } finally {
-      setLoadingMsgs(false);
-    }
+    loadFullConversation(conv.id, { silent: false, force: false });
   };
 
   // Index Instagram orders by username / conversationId for fast badges
@@ -440,6 +710,7 @@ export default function InstagramDashboard({
     if (!text || !selectedConv || sendingDm) return;
 
     setSendingDm(true);
+    setDmSendError(null);
     const optimistic = {
       id: `local_${Date.now()}`,
       text,
@@ -447,7 +718,8 @@ export default function InstagramDashboard({
       isFromMe: true,
       senderUsername: demoMode ? DEMO_IG_ACCOUNT.username : (configState?.account?.username || ''),
       attachments: [],
-      story: null
+      story: null,
+      shares: []
     };
 
     try {
@@ -462,14 +734,26 @@ export default function InstagramDashboard({
         });
         const data = await res.json();
         if (!res.ok || data.ok === false) {
+          const isWindowErr =
+            data?.metaCode === 10 &&
+            (data?.metaSubcode === 2534022 || /allowed window|24/i.test(data?.rawMessage || data?.error || ''));
+          const isWindowConflict = isWindowErr && Boolean(selectedConv.within24h);
+          setDmSendError({
+            message: data?.error || 'Не вдалося надіслати повідомлення',
+            isWindowErr,
+            isWindowConflict,
+            metaCode: data?.metaCode || null,
+            metaSubcode: data?.metaSubcode || null
+          });
           showToast?.(data?.error || 'Не вдалося надіслати повідомлення', 'error');
           return;
         }
         optimistic.id = data.messageId || optimistic.id;
       }
 
-      setConversations((prev) =>
-        prev.map((c) =>
+      threadCacheRef.current.delete(selectedConv.id);
+      setConversations((prev) => {
+        const next = prev.map((c) =>
           c.id === selectedConv.id
             ? {
                 ...c,
@@ -479,13 +763,18 @@ export default function InstagramDashboard({
                 updatedTime: optimistic.createdTime
               }
             : c
-        )
-      );
+        );
+        writeWorkspaceCache({ conversations: next });
+        return next;
+      });
       markConvSeen(selectedConv.id, optimistic.createdTime);
       setDmDraft('');
+      setDmSendError(null);
       showToast?.(demoMode ? 'Повідомлення надіслано (демо)' : 'Повідомлення надіслано', 'success');
     } catch {
-      showToast?.('Помилка надсилання повідомлення', 'error');
+      const msg = 'Помилка надсилання повідомлення';
+      setDmSendError({ message: msg, isWindowErr: false, isWindowConflict: false });
+      showToast?.(msg, 'error');
     } finally {
       setSendingDm(false);
     }
@@ -537,13 +826,15 @@ export default function InstagramDashboard({
           }
           if (data.reply) replyObj = data.reply;
         }
-        setComments((prev) =>
-          prev.map((c) =>
+        setComments((prev) => {
+          const next = prev.map((c) =>
             c.id === comment.id
               ? { ...c, replies: [...(c.replies || []), replyObj], isRepliedByUs: true }
               : c
-          )
-        );
+          );
+          writeWorkspaceCache({ comments: next });
+          return next;
+        });
         showToast?.(demoMode ? 'Відповідь на коментар додано (демо)' : 'Відповідь опубліковано!', 'success');
       }
 
@@ -573,6 +864,7 @@ export default function InstagramDashboard({
   const handleInsertConfirmation = (summaryText) => {
     if (activeTab === 'dm' && selectedConv) {
       setDmDraft(summaryText);
+      setDmSendError(null);
       if (isMobile) setSalePanelOpen(false);
       showToast?.('Підтвердження вставлено в поле відповіді', 'success');
     } else if (commentSaleContext?.commentId) {
@@ -594,11 +886,16 @@ export default function InstagramDashboard({
 
   const handleRefreshAll = () => {
     loadConfig();
-    if (isWorkspaceReady) {
-      fetchConversationsList(false);
-      fetchCommentsList(false);
-      showToast?.('Дані Instagram оновлено', 'success');
+    if (!isWorkspaceReady) return;
+    if (activeTab === 'comments') {
+      fetchCommentsList({ silent: false, fresh: true });
+    } else {
+      fetchConversationsList({ silent: false, fresh: true });
+      if (selectedConvId && !demoMode) {
+        loadFullConversation(selectedConvId, { silent: true, force: true });
+      }
     }
+    showToast?.('Дані Instagram оновлено', 'success');
   };
 
   return (
@@ -991,7 +1288,7 @@ export default function InstagramDashboard({
                                     {linkedCount} зам.
                                   </span>
                                 )}
-                                {!conv.within24h && (
+                                {!conv.within24h && conv.windowKnown !== false && (
                                   <span className="dusk-badge dusk-badge--neutral" style={{ fontSize: 9.5, padding: '1px 5px', opacity: 0.75 }}>
                                     &gt;24г
                                   </span>
@@ -1001,6 +1298,18 @@ export default function InstagramDashboard({
                           </button>
                         );
                       })
+                    )}
+                    {convPaging.hasNext && convPaging.nextAfter && !demoMode && (
+                      <button
+                        type="button"
+                        className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                        disabled={loadingMoreConvs}
+                        onClick={() => fetchConversationsList({ silent: true, appendAfter: convPaging.nextAfter })}
+                        style={{ margin: '6px 4px 4px', width: 'calc(100% - 8px)', justifyContent: 'center', fontSize: 11.5 }}
+                      >
+                        {loadingMoreConvs ? <Loader2 size={13} className="animate-spin" /> : null}
+                        {loadingMoreConvs ? 'Завантажуємо...' : 'Завантажити ще діалоги'}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -1057,11 +1366,29 @@ export default function InstagramDashboard({
                             <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--color-ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               @{selectedConv.customer?.username || selectedConv.customer?.name}
                             </div>
-                            <div className="dusk-num" style={{ fontSize: 11, color: selectedConv.within24h ? 'var(--color-accent)' : 'var(--color-accent-2)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <div
+                              className="dusk-num"
+                              style={{
+                                fontSize: 11,
+                                color: selectedConv.windowKnown === false
+                                  ? 'var(--color-muted)'
+                                  : selectedConv.within24h
+                                    ? 'var(--color-accent)'
+                                    : 'var(--color-accent-2)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                flexWrap: 'wrap'
+                              }}
+                            >
                               <Clock size={10} />
-                              {selectedConv.within24h
-                                ? `Вікно відповіді: ~${selectedConv.hoursLeft24h} год`
-                                : 'Поза 24-год. вікном Meta'}
+                              {selectedConv.windowKnown === false
+                                ? 'Вікно відповіді: уточнюємо...'
+                                : selectedConv.within24h
+                                  ? selectedConv.hoursLeft24h != null
+                                    ? `Вікно відповіді: ~${selectedConv.hoursLeft24h} год`
+                                    : 'Вікно відповіді: відкрите'
+                                  : `Поза 24-год. вікном Meta${selectedConv.lastCustomerMessageAt ? ` · ост. клієнт ${formatMessageTime(selectedConv.lastCustomerMessageAt)}` : ''}`}
                             </div>
                           </div>
                         </div>
@@ -1088,78 +1415,107 @@ export default function InstagramDashboard({
                             Підтягуємо історію...
                           </div>
                         )}
-                        {(selectedConv.messages || []).map((msg) => (
-                          <div
-                            key={msg.id}
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: msg.isFromMe ? 'flex-end' : 'flex-start',
-                              gap: 3
-                            }}
-                          >
-                            {msg.story && (
-                              <span className="dusk-badge dusk-badge--neutral" style={{ fontSize: 10, padding: '1px 6px' }}>
-                                {msg.story.kind === 'reply' ? 'Відповідь на сторіс' : 'Згадка в сторіс'}
-                              </span>
-                            )}
-                            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, maxWidth: '86%' }}>
-                              <div
-                                style={{
-                                  padding: '9px 12px',
-                                  borderRadius: msg.isFromMe ? '13px 13px 4px 13px' : '13px 13px 13px 4px',
-                                  background: msg.isFromMe ? 'var(--color-accent-soft)' : 'var(--color-paper)',
-                                  border: `1px solid ${msg.isFromMe ? 'var(--color-accent-border)' : 'var(--color-rule)'}`,
-                                  color: 'var(--color-ink)',
-                                  fontSize: 13,
-                                  lineHeight: 1.45,
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word'
-                                }}
-                              >
-                                {msg.text}
-                                {Array.isArray(msg.attachments) && msg.attachments.map((att, i) => (
-                                  <div key={i} style={{ marginTop: msg.text ? 6 : 0 }}>
-                                    {att.type === 'image' && att.url ? (
-                                      <img
-                                        src={att.url}
-                                        alt="Вкладення"
-                                        style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8, display: 'block' }}
-                                      />
-                                    ) : att.url ? (
-                                      <a
-                                        href={att.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        style={{ color: 'var(--color-accent)', fontSize: 12, textDecoration: 'underline' }}
-                                      >
-                                        Відкрити вкладення
-                                      </a>
-                                    ) : null}
-                                  </div>
-                                ))}
-                              </div>
-
-                              {!msg.isFromMe && msg.text && (
-                                <button
-                                  type="button"
-                                  className="dusk-btn dusk-btn--ghost dusk-btn--sm"
-                                  onClick={() => {
-                                    setSalePanelOpen(true);
-                                    setAiSeedRequest({ text: msg.text, ts: Date.now() });
-                                  }}
-                                  title="Розібрати реквізити через Gemini ШІ у продаж"
-                                  style={{ height: 26, width: 26, padding: 0, borderRadius: 8, flexShrink: 0 }}
-                                >
-                                  <Sparkles size={12} style={{ color: 'var(--color-accent)' }} />
-                                </button>
+                        {(selectedConv.messages || []).map((msg) => {
+                          const hasAtt = Array.isArray(msg.attachments) && msg.attachments.length > 0;
+                          const hasShares = Array.isArray(msg.shares) && msg.shares.length > 0;
+                          const isEmptyMsg = !msg.text && !hasAtt && !hasShares && !msg.story;
+                          return (
+                            <div
+                              key={msg.id}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: msg.isFromMe ? 'flex-end' : 'flex-start',
+                                gap: 3
+                              }}
+                            >
+                              {msg.story && (
+                                <span className="dusk-badge dusk-badge--neutral" style={{ fontSize: 10, padding: '1px 6px' }}>
+                                  {msg.story.kind === 'reply' ? 'Відповідь на сторіс' : 'Згадка в сторіс'}
+                                </span>
                               )}
+                              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, maxWidth: '86%' }}>
+                                <div
+                                  style={{
+                                    padding: '9px 12px',
+                                    borderRadius: msg.isFromMe ? '13px 13px 4px 13px' : '13px 13px 13px 4px',
+                                    background: msg.isFromMe ? 'var(--color-accent-soft)' : 'var(--color-paper)',
+                                    border: `1px solid ${msg.isFromMe ? 'var(--color-accent-border)' : 'var(--color-rule)'}`,
+                                    color: 'var(--color-ink)',
+                                    fontSize: 13,
+                                    lineHeight: 1.45,
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word'
+                                  }}
+                                >
+                                  {msg.text}
+                                  {hasAtt && msg.attachments.map((att, i) => (
+                                    <div key={i} style={{ marginTop: msg.text ? 6 : 0 }}>
+                                      {att.type === 'image' && att.url ? (
+                                        <img
+                                          src={att.url}
+                                          alt="Вкладення"
+                                          style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8, display: 'block' }}
+                                        />
+                                      ) : att.url ? (
+                                        <a
+                                          href={att.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          style={{ color: 'var(--color-accent)', fontSize: 12, textDecoration: 'underline' }}
+                                        >
+                                          Відкрити вкладення
+                                        </a>
+                                      ) : null}
+                                    </div>
+                                  ))}
+                                  {hasShares && msg.shares.map((sh, i) => (
+                                    <div key={`sh_${i}`} style={{ marginTop: msg.text || hasAtt ? 6 : 0 }}>
+                                      {sh.link ? (
+                                        <a
+                                          href={sh.link}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          style={{ color: 'var(--color-accent)', fontSize: 12, textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                                        >
+                                          <ExternalLink size={11} />
+                                          {sh.name || 'Поширений допис / Reels'}
+                                        </a>
+                                      ) : (
+                                        <span style={{ color: 'var(--color-muted)', fontStyle: 'italic', fontSize: 12 }}>
+                                          {sh.name || '[Поширений допис / Reels]'}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {isEmptyMsg && (
+                                    <span style={{ color: 'var(--color-muted)', fontStyle: 'italic', fontSize: 12 }}>
+                                      [Медіа / стікер / реакція]
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!msg.isFromMe && msg.text && (
+                                  <button
+                                    type="button"
+                                    className="dusk-btn dusk-btn--ghost dusk-btn--sm"
+                                    onClick={() => {
+                                      setSalePanelOpen(true);
+                                      setAiSeedRequest({ text: msg.text, ts: Date.now() });
+                                    }}
+                                    title="Розібрати реквізити через Gemini ШІ у продаж"
+                                    style={{ height: 26, width: 26, padding: 0, borderRadius: 8, flexShrink: 0 }}
+                                  >
+                                    <Sparkles size={12} style={{ color: 'var(--color-accent)' }} />
+                                  </button>
+                                )}
+                              </div>
+                              <span className="dusk-num" style={{ fontSize: 10.5, color: 'var(--color-muted)', padding: '0 4px' }}>
+                                {formatMessageTime(msg.createdTime)}
+                              </span>
                             </div>
-                            <span className="dusk-num" style={{ fontSize: 10.5, color: 'var(--color-muted)', padding: '0 4px' }}>
-                              {formatShortTime(msg.createdTime)}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       {/* Composer + Quick Replies */}
@@ -1177,14 +1533,74 @@ export default function InstagramDashboard({
                         <InstagramQuickRepliesBar
                           templates={quickReplies}
                           context="dm"
-                          onSelect={(txt) => setDmDraft((prev) => (prev ? `${prev}\n${txt}` : txt))}
+                          onSelect={(txt) => {
+                            setDmSendError(null);
+                            setDmDraft((prev) => (prev ? `${prev}\n${txt}` : txt));
+                          }}
                           onSaveTemplates={saveQuickRepliesList}
                           showToast={showToast}
                         />
 
-                        {!selectedConv.within24h && (
+                        {!selectedConv.within24h && selectedConv.windowKnown !== false && (
                           <div className="dusk-apricot-strip" style={{ fontSize: 11.5, padding: '6px 10px' }}>
-                            З останнього повідомлення клієнта минуло понад 24 години — Meta може відхилити відповідь у Direct.
+                            З останнього повідомлення клієнта
+                            {selectedConv.lastCustomerMessageAt ? ` (${formatMessageTime(selectedConv.lastCustomerMessageAt)})` : ''}
+                            {' '}минуло понад 24 години — Meta може відхилити відповідь у Direct.
+                          </div>
+                        )}
+
+                        {dmSendError && (
+                          <div
+                            style={{
+                              padding: '8px 10px',
+                              borderRadius: 9,
+                              background: 'var(--color-danger-soft)',
+                              border: '1px solid var(--color-danger-border)',
+                              color: 'var(--color-ink)',
+                              fontSize: 11.5,
+                              lineHeight: 1.45,
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              justifyContent: 'space-between',
+                              gap: 8
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                              {dmSendError.isWindowConflict ? (
+                                <>
+                                  <div style={{ fontWeight: 600, color: 'var(--color-danger)' }}>
+                                    Клієнт писав у межах 24 год
+                                    {selectedConv.lastCustomerMessageAt ? ` (${formatMessageTime(selectedConv.lastCustomerMessageAt)})` : ''},
+                                    {' '}але Meta API повернула помилку {dmSendError.metaCode || 10}/{dmSendError.metaSubcode || 2534022}.
+                                  </div>
+                                  <div style={{ color: 'var(--color-ink-2)' }}>
+                                    Можливі причини: 1) чат знаходиться у «Запитах повідомлень» (Message Requests) в Instagram — прийміть запит у додатку; 2) застосунок Meta у режимі Development / Standard Access (без Live + Advanced Access або без дозволу <code>pages_messaging</code> Meta блокує відправку клієнтам, які не додані як Testers).
+                                  </div>
+                                </>
+                              ) : (
+                                <div style={{ color: 'var(--color-danger)', fontWeight: 500 }}>
+                                  {dmSendError.message}
+                                </div>
+                              )}
+                              {dmSendError.isWindowErr && (
+                                <a
+                                  href="https://www.instagram.com/direct/inbox/"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: 'var(--color-accent)', fontWeight: 600, textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: 4, width: 'fit-content' }}
+                                >
+                                  Відкрити в Instagram Direct <ExternalLink size={11} />
+                                </a>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setDmSendError(null)}
+                              style={{ background: 'none', border: 'none', color: 'var(--color-muted)', cursor: 'pointer', padding: 2, flexShrink: 0 }}
+                              aria-label="Закрити помилку"
+                            >
+                              <X size={13} />
+                            </button>
                           </div>
                         )}
 
@@ -1194,7 +1610,10 @@ export default function InstagramDashboard({
                             rows={2}
                             placeholder="Напишіть відповідь у Direct (Enter — надіслати)..."
                             value={dmDraft}
-                            onChange={(e) => setDmDraft(e.target.value)}
+                            onChange={(e) => {
+                              if (dmSendError) setDmSendError(null);
+                              setDmDraft(e.target.value);
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' && !e.shiftKey) {
                                 e.preventDefault();

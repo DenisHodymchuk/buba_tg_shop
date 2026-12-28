@@ -10,6 +10,46 @@ export const GRAPH_API_VERSION = 'v22.0';
 const IG_GRAPH_BASE = `https://graph.instagram.com/${GRAPH_API_VERSION}`;
 const FB_GRAPH_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
+const CONFIG_CACHE_TTL_MS = 30_000;
+const CONVERSATIONS_CACHE_TTL_MS = 15_000;
+const COMMENTS_CACHE_TTL_MS = 25_000;
+
+const igCache = {
+  config: { value: null, expiresAt: 0 },
+  conversations: new Map(),
+  comments: new Map()
+};
+
+function getCachedEntry(map, key) {
+  const entry = map.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    map.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedEntry(map, key, value, ttlMs) {
+  map.set(key, { value, expiresAt: Date.now() + ttlMs });
+  if (map.size > 40) {
+    const firstKey = map.keys().next().value;
+    if (firstKey !== undefined) map.delete(firstKey);
+  }
+}
+
+export function invalidateIgDataCache(scope = 'all') {
+  if (scope === 'all' || scope === 'config') {
+    igCache.config = { value: null, expiresAt: 0 };
+  }
+  if (scope === 'all' || scope === 'conversations') {
+    igCache.conversations.clear();
+  }
+  if (scope === 'all' || scope === 'comments') {
+    igCache.comments.clear();
+  }
+}
+
 export const DEFAULT_QUICK_REPLIES = [
   {
     id: 'qr_price_stock',
@@ -85,7 +125,13 @@ function getEnvFallbackConfig() {
   };
 }
 
-export async function loadIgConfig({ ensureVerifyToken = false } = {}) {
+export async function loadIgConfig({ ensureVerifyToken = false, bypassCache = false } = {}) {
+  if (!bypassCache && igCache.config.value && Date.now() < igCache.config.expiresAt) {
+    if (!ensureVerifyToken || igCache.config.value.verifyToken) {
+      return igCache.config.value;
+    }
+  }
+
   let dbConfig = null;
   if (supabase) {
     try {
@@ -150,6 +196,10 @@ export async function loadIgConfig({ ensureVerifyToken = false } = {}) {
     }
   }
 
+  igCache.config = {
+    value: cfg,
+    expiresAt: Date.now() + CONFIG_CACHE_TTL_MS
+  };
   return cfg;
 }
 
@@ -165,11 +215,12 @@ export async function saveIgConfig(config) {
   if (error) {
     throw new Error(error.message || 'Помилка збереження конфігурації Instagram');
   }
+  invalidateIgDataCache('all');
   return payload;
 }
 
 export async function clearIgConfig() {
-  const existing = await loadIgConfig().catch(() => null);
+  const existing = await loadIgConfig({ bypassCache: true }).catch(() => null);
   if (!supabase) return;
   const kept = {
     accessToken: '',
@@ -189,6 +240,7 @@ export async function clearIgConfig() {
   await supabase
     .from('settings')
     .upsert({ key: IG_CONFIG_KEY, value: kept }, { onConflict: 'key' });
+  invalidateIgDataCache('all');
 }
 
 export function createNewVerifyToken() {
@@ -290,6 +342,12 @@ export async function recordWebhookEvent(eventSummaries = []) {
     await supabase
       .from('settings')
       .upsert({ key: IG_WEBHOOK_META_KEY, value: nextMeta }, { onConflict: 'key' });
+    if (normalizedNew.some((ev) => ev.type === 'message' || ev.type === 'message_echo' || ev.type === 'postback')) {
+      invalidateIgDataCache('conversations');
+    }
+    if (normalizedNew.some((ev) => ev.type === 'comment')) {
+      invalidateIgDataCache('comments');
+    }
   } catch {
     // webhook must still return 200 even if logging fails
   }
@@ -362,10 +420,10 @@ function mapMetaError(errorObj, status) {
     return 'Токен доступу Meta недійсний або прострочений. Оновіть або перепідключіть токен у вкладці «Підключення».' + (msg ? ` (Meta 190: ${msg})` : '');
   }
   if (code === 10 && (subcode === 2534022 || lower.includes('allowed window') || lower.includes('24 hour'))) {
-    return 'Минуло 24 години з останнього повідомлення клієнта. Meta забороняє писати в Direct поза 24-годинним вікном.';
+    return `Meta відхилила повідомлення (обмеження вікна / доступу). (Meta ${code}${subcode ? `/${subcode}` : ''}${msg ? `: ${msg}` : ''})`;
   }
   if (lower.includes('outside of allowed window') || lower.includes('24-hour') || lower.includes('24 hour')) {
-    return 'Минуло 24 години з останнього повідомлення клієнта. Meta дозволяє відповідати лише протягом 24 год.';
+    return `Meta відхилила повідомлення (обмеження 24-год. вікна / доступу). (Meta ${code || '?'}${subcode ? `/${subcode}` : ''}${msg ? `: ${msg}` : ''})`;
   }
   if (code === 200 || code === 3 || code === 10) {
     return `Недостатньо прав доступу Meta API (${code}${subcode ? `/${subcode}` : ''}): ${msg || 'перевірте дозволи instagram_business_manage_messages / comments.'}`;
@@ -774,6 +832,21 @@ function parseStoryContext(story) {
   return null;
 }
 
+function parseShares(rawShares) {
+  const list = Array.isArray(rawShares?.data)
+    ? rawShares.data
+    : Array.isArray(rawShares)
+      ? rawShares
+      : [];
+
+  return list
+    .map((sh) => ({
+      link: sh?.link ? String(sh.link) : null,
+      name: sh?.name ? String(sh.name) : null
+    }))
+    .filter((sh) => sh.link || sh.name);
+}
+
 function normalizeMessage(msg, cfg) {
   const from = msg?.from || {};
   const isFromMe = isFromOurAccount(from, cfg);
@@ -786,11 +859,12 @@ function normalizeMessage(msg, cfg) {
     senderUsername: from?.username ? String(from.username) : '',
     senderName: from?.name ? String(from.name) : '',
     attachments: parseAttachments(msg?.attachments),
-    story: parseStoryContext(msg?.story)
+    story: parseStoryContext(msg?.story),
+    shares: parseShares(msg?.shares)
   };
 }
 
-function compute24hWindow(messages) {
+function compute24hWindow(messages, { updatedTime = null, isPartial = false } = {}) {
   let lastCustomerTimeMs = 0;
   for (const m of messages) {
     if (!m.isFromMe && m.createdTime) {
@@ -801,7 +875,14 @@ function compute24hWindow(messages) {
     }
   }
   if (!lastCustomerTimeMs) {
-    return { within24h: false, hoursLeft24h: 0, lastCustomerMessageAt: null };
+    if (isPartial && updatedTime) {
+      const updTs = new Date(updatedTime).getTime();
+      const updAgeMs = Date.now() - updTs;
+      if (Number.isFinite(updTs) && updAgeMs < 24 * 60 * 60 * 1000) {
+        return { within24h: true, hoursLeft24h: null, lastCustomerMessageAt: null, windowKnown: false };
+      }
+    }
+    return { within24h: false, hoursLeft24h: 0, lastCustomerMessageAt: null, windowKnown: true };
   }
   const elapsedMs = Date.now() - lastCustomerTimeMs;
   const windowMs = 24 * 60 * 60 * 1000;
@@ -809,11 +890,18 @@ function compute24hWindow(messages) {
   return {
     within24h: leftMs > 0,
     hoursLeft24h: leftMs > 0 ? Math.max(0.1, Number((leftMs / (60 * 60 * 1000)).toFixed(1))) : 0,
-    lastCustomerMessageAt: new Date(lastCustomerTimeMs).toISOString()
+    lastCustomerMessageAt: new Date(lastCustomerTimeMs).toISOString(),
+    windowKnown: true
   };
 }
 
-export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
+export async function fetchConversations(cfg, { limit = 20, after = '', fresh = false } = {}) {
+  const cacheKey = `${cfg.apiMode}:${cfg.igAccountId || cfg.pageId || 'me'}:${limit}:${after}`;
+  if (!fresh) {
+    const cached = getCachedEntry(igCache.conversations, cacheKey);
+    if (cached) return cached;
+  }
+
   const host = getHostForMode(cfg.apiMode);
   const convNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
 
@@ -823,7 +911,7 @@ export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
       platform: 'instagram',
       limit: String(limit),
       after: after || undefined,
-      fields: 'id,updated_time,participants,messages.limit(15){id,message,from,to,created_time,attachments,story}'
+      fields: 'id,updated_time,participants,messages.limit(3){id,message,from,created_time}'
     }
   });
 
@@ -833,18 +921,31 @@ export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
       ? conv.participants.data
       : [];
 
-    const customerParticipant =
-      participants.find((p) => !isFromOurAccount(p, cfg)) ||
-      participants[0] ||
-      {};
-
     const rawMsgs = Array.isArray(conv?.messages?.data) ? conv.messages.data : [];
     const messages = rawMsgs
       .map((m) => normalizeMessage(m, cfg))
       .sort((a, b) => new Date(a.createdTime || 0).getTime() - new Date(b.createdTime || 0).getTime());
 
+    let customerParticipant = participants.find((p) => !isFromOurAccount(p, cfg)) || null;
+    if (!customerParticipant?.id || isFromOurAccount(customerParticipant, cfg)) {
+      const custMsg = messages.find((m) => !m.isFromMe && m.senderId);
+      if (custMsg) {
+        customerParticipant = {
+          id: custMsg.senderId,
+          username: custMsg.senderUsername || customerParticipant?.username || '',
+          name: custMsg.senderName || custMsg.senderUsername || customerParticipant?.name || ''
+        };
+      } else {
+        customerParticipant = customerParticipant || participants[0] || {};
+      }
+    }
+
     const lastMessage = messages[messages.length - 1] || null;
-    const windowInfo = compute24hWindow(messages);
+    const isPartial = rawMsgs.length >= 3;
+    const windowInfo = compute24hWindow(messages, {
+      updatedTime: conv.updated_time || lastMessage?.createdTime || null,
+      isPartial
+    });
 
     return {
       id: String(conv.id),
@@ -855,6 +956,7 @@ export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
         name: String(customerParticipant.name || customerParticipant.username || 'Клієнт Instagram')
       },
       messages,
+      fullLoaded: !isPartial,
       lastMessage,
       lastMessageIsFromMe: Boolean(lastMessage?.isFromMe),
       ...windowInfo
@@ -865,24 +967,41 @@ export async function fetchConversations(cfg, { limit = 25, after = '' } = {}) {
     (a, b) => new Date(b.updatedTime || 0).getTime() - new Date(a.updatedTime || 0).getTime()
   );
 
-  return {
+  const result = {
     conversations,
     paging: {
       nextAfter: res?.paging?.cursors?.after || null,
       hasNext: Boolean(res?.paging?.next)
     }
   };
+  setCachedEntry(igCache.conversations, cacheKey, result, CONVERSATIONS_CACHE_TTL_MS);
+  return result;
 }
 
 export async function fetchConversationMessages(cfg, conversationId, { limit = 50 } = {}) {
   const host = getHostForMode(cfg.apiMode);
-  const res = await metaFetch(host, `/${encodeURIComponent(conversationId)}/messages`, {
-    accessToken: cfg.accessToken,
-    params: {
-      fields: 'id,message,from,to,created_time,attachments,story',
-      limit: String(limit)
+  let res;
+  try {
+    res = await metaFetch(host, `/${encodeURIComponent(conversationId)}/messages`, {
+      accessToken: cfg.accessToken,
+      params: {
+        fields: 'id,message,from,to,created_time,attachments,story,shares',
+        limit: String(limit)
+      }
+    });
+  } catch (err) {
+    if (err?.metaCode === 100) {
+      res = await metaFetch(host, `/${encodeURIComponent(conversationId)}/messages`, {
+        accessToken: cfg.accessToken,
+        params: {
+          fields: 'id,message,from,to,created_time,attachments,story',
+          limit: String(limit)
+        }
+      });
+    } else {
+      throw err;
     }
-  });
+  }
 
   const rawMsgs = Array.isArray(res?.data) ? res.data : [];
   const messages = rawMsgs
@@ -891,7 +1010,8 @@ export async function fetchConversationMessages(cfg, conversationId, { limit = 5
 
   return {
     messages,
-    ...compute24hWindow(messages)
+    fullLoaded: true,
+    ...compute24hWindow(messages, { isPartial: false })
   };
 }
 
@@ -905,21 +1025,65 @@ export async function sendDirectMessage(cfg, { recipientId, commentId, text }) {
   }
 
   const host = getHostForMode(cfg.apiMode);
-  const sendNode = cfg.apiMode === 'facebook_graph' ? (cfg.pageId || 'me') : 'me';
-
   const recipient = commentId
     ? { comment_id: String(commentId) }
     : { id: String(recipientId) };
 
-  const res = await metaFetch(host, `/${sendNode}/messages`, {
-    accessToken: cfg.accessToken,
-    method: 'POST',
-    body: {
+  let res;
+  if (cfg.apiMode === 'facebook_graph') {
+    const primaryNode = cfg.igAccountId || cfg.pageId || 'me';
+    const primaryBody = {
       recipient,
+      ...(!cfg.igAccountId && cfg.pageId && !commentId ? { messaging_type: 'RESPONSE' } : {}),
       message: { text: messageText }
-    }
-  });
+    };
 
+    try {
+      res = await metaFetch(host, `/${primaryNode}/messages`, {
+        accessToken: cfg.accessToken,
+        method: 'POST',
+        body: primaryBody
+      });
+    } catch (primaryErr) {
+      const canFallbackToPage =
+        (primaryErr?.metaCode === 100 || primaryErr?.metaCode === 10) &&
+        cfg.igAccountId &&
+        cfg.pageId &&
+        String(cfg.igAccountId) !== String(cfg.pageId);
+
+      if (!canFallbackToPage) {
+        throw primaryErr;
+      }
+
+      try {
+        res = await metaFetch(host, `/${cfg.pageId}/messages`, {
+          accessToken: cfg.accessToken,
+          method: 'POST',
+          body: {
+            recipient,
+            ...(commentId ? {} : { messaging_type: 'RESPONSE' }),
+            message: { text: messageText }
+          }
+        });
+      } catch (fallbackErr) {
+        if (primaryErr?.metaCode === 10 && fallbackErr?.metaCode === 200) {
+          throw primaryErr;
+        }
+        throw fallbackErr;
+      }
+    }
+  } else {
+    res = await metaFetch(host, '/me/messages', {
+      accessToken: cfg.accessToken,
+      method: 'POST',
+      body: {
+        recipient,
+        message: { text: messageText }
+      }
+    });
+  }
+
+  invalidateIgDataCache('conversations');
   return {
     messageId: String(res.message_id || res.id || `local_${Date.now()}`),
     recipientId: String(res.recipient_id || recipientId || ''),
@@ -927,19 +1091,57 @@ export async function sendDirectMessage(cfg, { recipientId, commentId, text }) {
   };
 }
 
-export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = '' } = {}) {
+function normalizeMediaComments(items, m, cfg) {
+  return (Array.isArray(items) ? items : []).map((c) => {
+    const repliesRaw = Array.isArray(c?.replies?.data) ? c.replies.data : [];
+    const replies = repliesRaw
+      .map((r) => {
+        const rUser = String(r?.username || r?.from?.username || '');
+        const isFromUs =
+          isFromOurAccount(r?.from, cfg) ||
+          (cfg?.username && rUser.toLowerCase() === String(cfg.username).toLowerCase());
+        return {
+          id: String(r.id),
+          text: String(r.text || ''),
+          username: rUser,
+          timestamp: r.timestamp || null,
+          likeCount: Number(r.like_count || 0),
+          isFromMe: Boolean(isFromUs)
+        };
+      })
+      .sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
+
+    const authorUsername = String(c?.username || c?.from?.username || '');
+    return {
+      id: String(c.id),
+      text: String(c.text || ''),
+      username: authorUsername,
+      userId: c?.from?.id ? String(c.from.id) : '',
+      timestamp: c.timestamp || null,
+      likeCount: Number(c.like_count || 0),
+      hidden: Boolean(c.hidden),
+      replies,
+      isRepliedByUs: replies.some((r) => r.isFromMe),
+      mediaId: m.id,
+      mediaCaption: m.caption,
+      mediaThumbnail: m.thumbnailUrl,
+      mediaPermalink: m.permalink,
+      mediaType: m.mediaType
+    };
+  });
+}
+
+export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = '', fresh = false } = {}) {
+  const cacheKey = `${cfg.apiMode}:${cfg.igAccountId || cfg.pageId || 'me'}:${mediaLimit}:${mediaId}`;
+  if (!fresh) {
+    const cached = getCachedEntry(igCache.comments, cacheKey);
+    if (cached) return cached;
+  }
+
   const host = getHostForMode(cfg.apiMode);
   const mediaNode = cfg.apiMode === 'facebook_graph' ? (cfg.igAccountId || 'me') : 'me';
 
-  const mediaRes = await metaFetch(host, `/${mediaNode}/media`, {
-    accessToken: cfg.accessToken,
-    params: {
-      fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,like_count',
-      limit: String(mediaLimit)
-    }
-  });
-
-  const media = (Array.isArray(mediaRes?.data) ? mediaRes.data : []).map((m) => ({
+  const mapMedia = (m) => ({
     id: String(m.id),
     caption: String(m.caption || ''),
     mediaType: String(m.media_type || 'IMAGE'),
@@ -949,14 +1151,57 @@ export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = ''
     timestamp: m.timestamp || null,
     commentsCount: Number(m.comments_count || 0),
     likeCount: Number(m.like_count || 0)
-  }));
+  });
+
+  if (!mediaId) {
+    try {
+      const nestedRes = await metaFetch(host, `/${mediaNode}/media`, {
+        accessToken: cfg.accessToken,
+        params: {
+          fields:
+            'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,like_count,comments.limit(30){id,text,username,timestamp,like_count,hidden,from,replies{id,text,username,timestamp,from,like_count}}',
+          limit: String(mediaLimit)
+        }
+      });
+
+      const rawMedia = Array.isArray(nestedRes?.data) ? nestedRes.data : [];
+      const media = rawMedia.map(mapMedia);
+      const comments = [];
+      for (let i = 0; i < rawMedia.length; i++) {
+        const items = Array.isArray(rawMedia[i]?.comments?.data) ? rawMedia[i].comments.data : [];
+        if (items.length > 0) {
+          comments.push(...normalizeMediaComments(items, media[i], cfg));
+        }
+      }
+      comments.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+
+      const result = { media, comments };
+      setCachedEntry(igCache.comments, cacheKey, result, COMMENTS_CACHE_TTL_MS);
+      return result;
+    } catch (nestedErr) {
+      if (nestedErr?.metaCode !== 100) {
+        throw nestedErr;
+      }
+      // Fall back to separate per-media /comments calls if nested comments field is rejected
+    }
+  }
+
+  const mediaRes = await metaFetch(host, `/${mediaNode}/media`, {
+    accessToken: cfg.accessToken,
+    params: {
+      fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count,like_count',
+      limit: String(mediaLimit)
+    }
+  });
+
+  const media = (Array.isArray(mediaRes?.data) ? mediaRes.data : []).map(mapMedia);
 
   const targetMedia = mediaId
     ? media.filter((m) => m.id === String(mediaId))
     : media.filter((m) => m.commentsCount > 0);
 
   const comments = [];
-  const batchSize = 5;
+  const batchSize = 8;
 
   for (let i = 0; i < targetMedia.length; i += batchSize) {
     const batch = targetMedia.slice(i, i + batchSize);
@@ -969,44 +1214,7 @@ export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = ''
             limit: '50'
           }
         });
-        const items = Array.isArray(cRes?.data) ? cRes.data : [];
-        return items.map((c) => {
-          const repliesRaw = Array.isArray(c?.replies?.data) ? c.replies.data : [];
-          const replies = repliesRaw
-            .map((r) => {
-              const rUser = String(r?.username || r?.from?.username || '');
-              const isFromUs =
-                isFromOurAccount(r?.from, cfg) ||
-                (cfg?.username && rUser.toLowerCase() === String(cfg.username).toLowerCase());
-              return {
-                id: String(r.id),
-                text: String(r.text || ''),
-                username: rUser,
-                timestamp: r.timestamp || null,
-                likeCount: Number(r.like_count || 0),
-                isFromMe: Boolean(isFromUs)
-              };
-            })
-            .sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
-
-          const authorUsername = String(c?.username || c?.from?.username || '');
-          return {
-            id: String(c.id),
-            text: String(c.text || ''),
-            username: authorUsername,
-            userId: c?.from?.id ? String(c.from.id) : '',
-            timestamp: c.timestamp || null,
-            likeCount: Number(c.like_count || 0),
-            hidden: Boolean(c.hidden),
-            replies,
-            isRepliedByUs: replies.some((r) => r.isFromMe),
-            mediaId: m.id,
-            mediaCaption: m.caption,
-            mediaThumbnail: m.thumbnailUrl,
-            mediaPermalink: m.permalink,
-            mediaType: m.mediaType
-          };
-        });
+        return normalizeMediaComments(cRes?.data, m, cfg);
       })
     );
 
@@ -1019,7 +1227,9 @@ export async function fetchMediaAndComments(cfg, { mediaLimit = 20, mediaId = ''
 
   comments.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
-  return { media, comments };
+  const result = { media, comments };
+  setCachedEntry(igCache.comments, cacheKey, result, COMMENTS_CACHE_TTL_MS);
+  return result;
 }
 
 export async function replyToComment(cfg, { commentId, message }) {
@@ -1035,6 +1245,7 @@ export async function replyToComment(cfg, { commentId, message }) {
     body: { message: cleanMsg }
   });
 
+  invalidateIgDataCache('comments');
   return {
     id: String(res.id || `reply_${Date.now()}`),
     text: cleanMsg,

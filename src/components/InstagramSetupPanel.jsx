@@ -907,11 +907,18 @@ export default function InstagramSetupPanel({
                     <li>У Meta Developers → Graph API Explorer згенеруйте User/Page токен (<code>EAA...</code>) із правами:</li>
                     <li>
                       <code>instagram_basic</code>, <code>instagram_manage_messages</code>,{' '}
-                      <code>instagram_manage_comments</code>, <code>pages_show_list</code>,{' '}
-                      <code>pages_read_engagement</code>, <code>pages_manage_metadata</code>.
+                      <code>pages_messaging</code>, <code>instagram_manage_comments</code>,{' '}
+                      <code>pages_show_list</code>, <code>pages_read_engagement</code>,{' '}
+                      <code>pages_manage_metadata</code>.
                     </li>
                     <li>Обміняйте короткий токен на довгостроковий (Long-Lived Page Token або System User Token).</li>
                     <li>Вставте токен вище — якщо у вас кілька сторінок, адмінка дасть обрати потрібну.</li>
+                    <li>
+                      <b>Важливо (Development vs Live):</b> поки Meta App у режимі <i>Development / Standard Access</i>,
+                      Meta може блокувати відправку Direct через API клієнтам, які не додані як <i>Testers</i> (помилка{' '}
+                      <code>10/2534022</code>). Для всіх клієнтів переведіть застосунок у режим <b>Live</b> та пройдіть{' '}
+                      <b>App Review (Advanced Access)</b> або перевірте підключення через <b>Instagram Login</b>.
+                    </li>
                   </ol>
                 </div>
               </div>

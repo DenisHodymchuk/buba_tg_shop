@@ -44,7 +44,13 @@ export async function POST(req) {
   } catch (err) {
     console.error('POST /api/instagram/messages error:', err);
     return NextResponse.json(
-      { ok: false, error: err?.message || 'Не вдалося надіслати повідомлення в Direct' },
+      {
+        ok: false,
+        error: err?.message || 'Не вдалося надіслати повідомлення в Direct',
+        metaCode: err?.metaCode || null,
+        metaSubcode: err?.metaSubcode || null,
+        rawMessage: err?.rawMessage || ''
+      },
       { status: 400 }
     );
   }
